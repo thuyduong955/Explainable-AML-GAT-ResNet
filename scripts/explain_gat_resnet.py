@@ -29,6 +29,11 @@ TEST_END = 49
 
 
 def load_test_graph(data_dir):
+    _, test_graph = load_temporal_graphs(data_dir)
+    return test_graph
+
+
+def load_temporal_graphs(data_dir, *, include_train=False):
     features = pd.read_csv(data_dir / "elliptic_txs_features.csv", header=None)
     tx_ids = pd.Index(features[0])
     times = features[1].to_numpy()
@@ -45,7 +50,7 @@ def load_test_graph(data_dir):
     if not np.isfinite(raw).all():
         raise ValueError("Raw features must be finite")
     logged = np.sign(raw) * np.log1p(np.abs(raw))
-    x = StandardScaler().fit(logged[train]).transform(logged[test]).astype(np.float32)
+    scaler = StandardScaler().fit(logged[train])
 
     classes = pd.read_csv(data_dir / "elliptic_txs_classes.csv", dtype={"class": str})
     labels = classes.set_index("txId")["class"]
@@ -53,21 +58,26 @@ def load_test_graph(data_dir):
         raise ValueError("Class data contains duplicate transaction IDs")
     if not labels.isin(["1", "2", "unknown"]).all():
         raise ValueError("Unexpected Elliptic class")
-    y = labels.map({"1": 1, "2": 0, "unknown": -1}).reindex(tx_ids[test]).fillna(-1)
+    y = labels.map({"1": 1, "2": 0, "unknown": -1}).reindex(tx_ids).fillna(-1).to_numpy(dtype=int)
 
     edges = pd.read_csv(data_dir / "elliptic_txs_edgelist.csv")
     src = tx_ids.get_indexer(edges["txId1"])
     dst = tx_ids.get_indexer(edges["txId2"])
     if (src < 0).any() or (dst < 0).any():
         raise ValueError("An edge references a missing transaction ID")
-    keep = test[src] & test[dst]
-    test_index = np.cumsum(test, dtype=np.int64) - 1
-    edge_index = to_undirected(
-        torch.from_numpy(np.stack((test_index[src[keep]], test_index[dst[keep]]))),
-        num_nodes=len(x),
-    )
-    nodes = pd.DataFrame({"tx_id": tx_ids[test], "time_step": times[test], "label": y.to_numpy(dtype=int)})
-    return torch.from_numpy(x), edge_index, nodes
+    def build_graph(mask):
+        x = scaler.transform(logged[mask]).astype(np.float32)
+        keep = mask[src] & mask[dst]
+        local_index = np.cumsum(mask, dtype=np.int64) - 1
+        edge_index = to_undirected(
+            torch.from_numpy(np.stack((local_index[src[keep]], local_index[dst[keep]]))),
+            num_nodes=len(x),
+        )
+        nodes = pd.DataFrame({"tx_id": tx_ids[mask], "time_step": times[mask], "label": y[mask]})
+        return torch.from_numpy(x), edge_index, nodes
+
+    train_graph = build_graph(train) if include_train else None
+    return train_graph, build_graph(test)
 
 
 def evaluate_labeled(nodes, reference_path, reference_seed):
@@ -161,6 +171,15 @@ def export_attention(path, attention, nodes):
 
 
 def run(args, output):
+    with args.checkpoint.open("rb") as checkpoint:
+        checkpoint_hash = hashlib.file_digest(checkpoint, "sha256").hexdigest()
+    training = None
+    if args.training_record:
+        training = json.loads(args.training_record.read_text(encoding="utf-8"))
+        if training["checkpoint_sha256"] != checkpoint_hash:
+            raise ValueError("Training record does not match the checkpoint")
+        if args.reference and training["seed"] != args.reference_seed:
+            raise ValueError("Training record seed does not match the reference seed")
     print("Loading raw Elliptic data and rebuilding the BF-23 test graph", flush=True)
     x, edge_index, nodes = load_test_graph(args.data_dir)
     x, edge_index = x.to(args.device), edge_index.to(args.device)
@@ -207,8 +226,6 @@ def run(args, output):
     (output / "explanations.json").write_text(
         json.dumps(explanations, indent=2, allow_nan=False), encoding="utf-8",
     )
-    with args.checkpoint.open("rb") as checkpoint:
-        checkpoint_hash = hashlib.file_digest(checkpoint, "sha256").hexdigest()
     metadata = {
         "checkpoint": args.checkpoint.name,
         "checkpoint_sha256": checkpoint_hash,
@@ -232,6 +249,8 @@ def run(args, output):
             (abs(item["convergence_delta"]) for item in explanations), default=None,
         ),
     }
+    if training is not None:
+        metadata["training"] = training
     (output / "run.json").write_text(json.dumps(metadata, indent=2, allow_nan=False), encoding="utf-8")
 
 
@@ -248,6 +267,7 @@ def main():
     parser.add_argument("--steps", type=int, default=128)
     parser.add_argument("--reference", type=Path, help="Optional BF-23 multiseed metrics CSV")
     parser.add_argument("--reference-seed", type=int, default=0)
+    parser.add_argument("--training-record", type=Path, help="Matching checkpoint provenance JSON from BF-31")
     args = parser.parse_args()
     if not 0 <= args.threshold <= 1 or not 1 <= args.top_k <= FEATURE_COUNT:
         parser.error("Expected threshold in [0, 1] and top-k in [1, 165]")
