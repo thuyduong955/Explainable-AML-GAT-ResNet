@@ -1,0 +1,25 @@
+{
+  "selected_model": "Hybrid-XGBoost",
+  "calibration_method": "platt_sigmoid_val_t30_34",
+  "optimal_tau_val": 0.64,
+  "metrics_test_t35_49": {
+    "Model": "Hybrid-XGBoost",
+    "Brier_Raw_Test": 0.0241,
+    "Brier_Platt_Test": 0.0233,
+    "Optimal_Tau_Val": 0.64,
+    "Test_Precision": 0.959,
+    "Test_Recall": 0.626,
+    "Test_F1_Illicit": 0.7575,
+    "Test_PR_AUC": 0.7786,
+    "Test_ROC_AUC": 0.9365
+  },
+  "smart_contract_thresholds": {
+    "T_warn": 40,
+    "T_block": 75,
+    "mapping": {
+      "0": "ALLOW",
+      "1": "WARN",
+      "2": "BLOCK"
+    }
+  }
+}
