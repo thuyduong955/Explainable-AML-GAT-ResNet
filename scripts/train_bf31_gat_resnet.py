@@ -24,7 +24,7 @@ FIRST_SELECTION_EPOCH = 80  # Zero-based, as in the BF-23 notebook.
 STOP_PATIENCE = 80
 
 
-def train_seed(seed, train_graph, test_graph, *, device, cuda_offload):
+def train_seed(seed, train_graph, test_graph, *, device, cuda_offload, bf16=False):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -52,7 +52,8 @@ def train_seed(seed, train_graph, test_graph, *, device, cuda_offload):
         model.train()
         optimizer.zero_grad()
         saved_tensors = torch.autograd.graph.save_on_cpu(pin_memory=True) if cuda_offload else nullcontext()
-        with saved_tensors:
+        precision = torch.autocast("cuda", dtype=torch.bfloat16) if bf16 else nullcontext()
+        with saved_tensors, precision:
             logits = model(x_train, edges_train)
             loss = criterion(logits[train_mask], train_labels[train_mask])
         loss.backward()
@@ -92,6 +93,7 @@ def train_seed(seed, train_graph, test_graph, *, device, cuda_offload):
         "epochs_run": epoch + 1,
         "device": device,
         "cuda_offload": cuda_offload,
+        "training_precision": "bf16_autocast" if bf16 else "float32",
         "torch_version": str(torch.__version__),
     }
 
@@ -103,6 +105,7 @@ def main():
     parser.add_argument("--seeds", type=int, choices=range(5), nargs="+", default=[1, 2, 3, 4])
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--cuda-offload", action="store_true", help="Keep saved activations in host memory")
+    parser.add_argument("--bf16", action="store_true", help="Use CUDA BF16 autocast for training")
     args = parser.parse_args()
     if len(set(args.seeds)) != len(args.seeds):
         parser.error("Select each seed once")
@@ -110,6 +113,8 @@ def main():
         parser.error("--cuda-offload requires --device cuda")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA is unavailable. Use a CUDA build of PyTorch or choose --device cpu")
+    if args.bf16 and (args.device != "cuda" or not torch.cuda.is_bf16_supported()):
+        parser.error("--bf16 requires CUDA hardware with BF16 support")
     for seed in args.seeds:
         if (args.output / f"seed{seed}").exists():
             parser.error(f"Output for seed {seed} already exists")
@@ -122,7 +127,7 @@ def main():
     ]
     for seed in args.seeds:
         best_state, record = train_seed(
-            seed, train_graph, test_graph, device=args.device, cuda_offload=args.cuda_offload,
+            seed, train_graph, test_graph, device=args.device, cuda_offload=args.cuda_offload, bf16=args.bf16,
         )
         seed_dir = args.output / f"seed{seed}"
         with TemporaryDirectory(dir=args.output, prefix=".bf31-") as temporary:
