@@ -1,268 +1,167 @@
 [
   {
-    "txId": "230425980",
-    "txIdHash": "0xe7c1279bc221d3a026648beb45f99d6b86d561ec28f19571143928daab5f46b2",
-    "featureHash": "0x765e28ddbbc5f39588c5ff6cf74317583137765b62208d0da3ad2470ca51f09e",
-    "time_step": 35,
-    "pred_label": 1,
-    "risk_score_float": 84.62,
-    "risk_score_uint8": 85,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "top_shap_features": [
-      {
-        "name": "local_feat_53",
-        "phi": 1.1522
-      },
-      {
-        "name": "in_out_ratio",
-        "phi": 1.0139
-      },
-      {
-        "name": "pagerank_scaled",
-        "phi": 0.6952
-      },
-      {
-        "name": "gat_embed_12",
-        "phi": 0.2815
-      }
-    ],
-    "is_tampered": false,
-    "tamper_note": null
-  },
-  {
     "txId": "5530458",
-    "txIdHash": "0x42520510536c688cadf4a4bb302872ba586cc930a53954c2e4c8b24dc43ce23e",
-    "featureHash": "0xe90f8a6064c1d5f9189f88dc0bfefab694d3d737ed874be8b1dfb8d88b7bf802",
+    "txIdHash": "0x58779b9447a391f0c2672dc56c602641210a0f05aaa89dda6c306b045b942267",
+    "featureHash": "0xc917336934c185ed0b51f0e473c8104c09978f5e216aaaa1fcfd51bcec06e813",
+    "original_featureHash": "0xc917336934c185ed0b51f0e473c8104c09978f5e216aaaa1fcfd51bcec06e813",
     "time_step": 36,
     "pred_label": 0,
     "risk_score_float": 18.35,
     "risk_score_uint8": 18,
     "decision": "ALLOW",
     "decision_code": 0,
-    "top_shap_features": [
-      {
-        "name": "local_feat_53",
-        "phi": 1.0442
-      },
-      {
-        "name": "in_out_ratio",
-        "phi": 1.0577
-      },
-      {
-        "name": "pagerank_scaled",
-        "phi": 0.7984
-      },
-      {
-        "name": "gat_embed_12",
-        "phi": 0.6825
-      }
-    ],
     "is_tampered": false,
-    "tamper_note": null
-  },
-  {
-    "txId": "232022460",
-    "txIdHash": "0xd2f433408f7fcaa73153811922c427dd46885cf4b74407cc118c742b6bb574e0",
-    "featureHash": "0xb81c915ee8764288267681a7079b52257189066e2a7d18de1a475c250525223d",
-    "time_step": 38,
-    "pred_label": 1,
-    "risk_score_float": 56.4,
-    "risk_score_uint8": 56,
-    "decision": "WARN",
-    "decision_code": 1,
-    "top_shap_features": [
-      {
-        "name": "local_feat_53",
-        "phi": 1.4573
-      },
-      {
-        "name": "in_out_ratio",
-        "phi": 0.9793
-      },
-      {
-        "name": "pagerank_scaled",
-        "phi": 0.8988
-      },
-      {
-        "name": "gat_embed_12",
-        "phi": 0.3754
-      }
-    ],
-    "is_tampered": false,
-    "tamper_note": null
-  },
-  {
-    "txId": "232438397",
-    "txIdHash": "0x0b5925023e0361f7f60db54dd48fe14b1b57435dd7bdb36ecab5326be55a3a59",
-    "featureHash": "0x120ab0bfc50ba50723a8998f3ec12d2d2debc77cf276caeeda01e1bf36999eb4",
-    "time_step": 40,
-    "pred_label": 1,
-    "risk_score_float": 91.2,
-    "risk_score_uint8": 91,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "top_shap_features": [
-      {
-        "name": "local_feat_53",
-        "phi": 0.9888
-      },
-      {
-        "name": "in_out_ratio",
-        "phi": 0.5343
-      },
-      {
-        "name": "pagerank_scaled",
-        "phi": 0.6187
-      },
-      {
-        "name": "gat_embed_12",
-        "phi": 0.6683
-      }
-    ],
-    "is_tampered": false,
+    "tamper_test_case": null,
     "tamper_note": null
   },
   {
     "txId": "230460314",
-    "txIdHash": "0xa555635b860d438a3f112752d296c25db9f7a3a117dbd0f3a8c7b5a4761b9c29",
-    "featureHash": "0xfc0b7a171572b6a3fb95e47cb9c6e09edab0a72d352bb2f3595955acab22835c",
+    "txIdHash": "0x847cc4d4668c4122fddaa44405845e1927a52dca1c1b4b8d07ee90af7073cdc8",
+    "featureHash": "0xe6f275805441beac56824539b3ffa8c954554fb7586f5f8b6cd633bc38adb83d",
+    "original_featureHash": "0xe6f275805441beac56824539b3ffa8c954554fb7586f5f8b6cd633bc38adb83d",
     "time_step": 42,
     "pred_label": 0,
     "risk_score_float": 32.1,
     "risk_score_uint8": 32,
     "decision": "ALLOW",
     "decision_code": 0,
-    "top_shap_features": [
-      {
-        "name": "local_feat_53",
-        "phi": 0.8687
-      },
-      {
-        "name": "in_out_ratio",
-        "phi": 0.7929
-      },
-      {
-        "name": "pagerank_scaled",
-        "phi": 0.39
-      },
-      {
-        "name": "gat_embed_12",
-        "phi": 0.3623
-      }
-    ],
     "is_tampered": false,
+    "tamper_test_case": null,
+    "tamper_note": null
+  },
+  {
+    "txId": "232022460",
+    "txIdHash": "0xe470f559bf5d74560e9f714375dac8ef268c25ed31080500334117a1cbe08b10",
+    "featureHash": "0x2b4e73b9688993672135a95b13390b1dfc3a92972705079914c6198565051de8",
+    "original_featureHash": "0x2b4e73b9688993672135a95b13390b1dfc3a92972705079914c6198565051de8",
+    "time_step": 38,
+    "pred_label": 1,
+    "risk_score_float": 56.4,
+    "risk_score_uint8": 56,
+    "decision": "WARN",
+    "decision_code": 1,
+    "is_tampered": false,
+    "tamper_test_case": null,
     "tamper_note": null
   },
   {
     "txId": "230511892",
-    "txIdHash": "0x8075cd017dde43a2d9c71643f235448d182543f0f67f4e9528a4c24c221dad87",
-    "featureHash": "0x4675303c3294787bd7e6db0faef8fdafaee3698e1babc9d85a9aa25d9324d063",
+    "txIdHash": "0x0efd568c7c2594fce9ec2c69ec21afde78c2e68ce3d1aa2861ff96e2b5209787",
+    "featureHash": "0x67fa8e3e334fb32b59d612f6160f138ded9ae03717c7cfa9e7b5f16184f9f110",
+    "original_featureHash": "0x67fa8e3e334fb32b59d612f6160f138ded9ae03717c7cfa9e7b5f16184f9f110",
     "time_step": 45,
     "pred_label": 1,
     "risk_score_float": 68.75,
     "risk_score_uint8": 69,
     "decision": "WARN",
     "decision_code": 1,
-    "top_shap_features": [
-      {
-        "name": "local_feat_53",
-        "phi": 0.8584
-      },
-      {
-        "name": "in_out_ratio",
-        "phi": 1.0294
-      },
-      {
-        "name": "pagerank_scaled",
-        "phi": 0.7822
-      },
-      {
-        "name": "gat_embed_12",
-        "phi": 0.4526
-      }
-    ],
     "is_tampered": false,
+    "tamper_test_case": null,
     "tamper_note": null
   },
   {
-    "txId": "230425980_tampered_1",
-    "original_txId": "230425980",
-    "txIdHash": "0xe7c1279bc221d3a026648beb45f99d6b86d561ec28f19571143928daab5f46b2",
-    "registered_onchain_featureHash": "0x12b7c167bdeedd842855505712b945eabd9e53ed4c38d70ea0233ab1a2526b64",
-    "recalculated_offchain_featureHash": "0xab8045e7bf8c725e829bef48ed0a1d3b97f062badea48f6e7113a72261c9b06f",
-    "time_step": 36,
+    "txId": "232438400",
+    "txIdHash": "0xdf4b9a58306634ee2c6ecc95c750a0cd8c30070289da4df163ea659ecf464437",
+    "featureHash": "0x3ad9b25c100cd3c6ada1c7e7e6a7a0246f81ee8f29968c85a9b766bcec42c02d",
+    "original_featureHash": "0x3ad9b25c100cd3c6ada1c7e7e6a7a0246f81ee8f29968c85a9b766bcec42c02d",
+    "time_step": 35,
     "pred_label": 1,
-    "risk_score_float": 85.0001,
+    "risk_score_float": 84.62,
     "risk_score_uint8": 85,
     "decision": "BLOCK",
     "decision_code": 2,
-    "is_tampered": true,
-    "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 thêm +1e-4. Phát hiện lệch SHA-256 hash: 0x12b7c167... != 0xab8045e7..."
+    "is_tampered": false,
+    "tamper_test_case": null,
+    "tamper_note": null
   },
   {
-    "txId": "5530458_tampered_2",
-    "original_txId": "5530458",
-    "txIdHash": "0x42520510536c688cadf4a4bb302872ba586cc930a53954c2e4c8b24dc43ce23e",
-    "registered_onchain_featureHash": "0x8d41574d30d248520d5ae2284e98ba0e2cbf877d5444efa2ee0f399f8689ebcb",
-    "recalculated_offchain_featureHash": "0xcc75c6d04c7d5ffb0ad8329508f5744ce01ff28d25228995b19211ef85648031",
-    "time_step": 37,
+    "txId": "232438401",
+    "txIdHash": "0xd1c962528558682ed6506eedb6b8229a6b2ba39b0faf5afdd3eea70a560155a8",
+    "featureHash": "0x78c50e4cabeb421348157014b6a46bf9d39b578ba1af2bb60b31cba2f234dbd7",
+    "original_featureHash": "0x78c50e4cabeb421348157014b6a46bf9d39b578ba1af2bb60b31cba2f234dbd7",
+    "time_step": 40,
     "pred_label": 1,
-    "risk_score_float": 85.0001,
+    "risk_score_float": 91.2,
+    "risk_score_uint8": 91,
+    "decision": "BLOCK",
+    "decision_code": 2,
+    "is_tampered": false,
+    "tamper_test_case": null,
+    "tamper_note": null
+  },
+  {
+    "txId": "5530458_tampered_1",
+    "txIdHash": "0x75c8a7c24866ae633ee804c0de12fc34c01169562fa6ca25e8c6cf5b96a94cbc",
+    "featureHash": "0xe50150a317bfa30b5ae6ea71b68b2a7238c645390174aeee83018ebe67fe4222",
+    "original_featureHash": "0xc917336934c185ed0b51f0e473c8104c09978f5e216aaaa1fcfd51bcec06e813",
+    "time_step": 36,
+    "pred_label": 1,
+    "risk_score_float": 85.0,
     "risk_score_uint8": 85,
     "decision": "BLOCK",
     "decision_code": 2,
     "is_tampered": true,
     "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 thêm +1e-4. Phát hiện lệch SHA-256 hash: 0x8d41574d... != 0xcc75c6d0..."
+    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0xc9173369... != 0xe50150a3..."
+  },
+  {
+    "txId": "230460314_tampered_2",
+    "txIdHash": "0x1026354177048711b867c9cef16fdf419e4761f5c7e0a9588bf0f664c234703f",
+    "featureHash": "0xcc067a4a9a2c2eae927be2de9d944f0059f2af6213bfd6a4233a6238da3213c5",
+    "original_featureHash": "0xe6f275805441beac56824539b3ffa8c954554fb7586f5f8b6cd633bc38adb83d",
+    "time_step": 42,
+    "pred_label": 1,
+    "risk_score_float": 85.0,
+    "risk_score_uint8": 85,
+    "decision": "BLOCK",
+    "decision_code": 2,
+    "is_tampered": true,
+    "tamper_test_case": "T4-06",
+    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0xe6f27580... != 0xcc067a4a..."
   },
   {
     "txId": "232022460_tampered_3",
-    "original_txId": "232022460",
-    "txIdHash": "0xd2f433408f7fcaa73153811922c427dd46885cf4b74407cc118c742b6bb574e0",
-    "registered_onchain_featureHash": "0x909f89bf2c895b60172acd6aee84f61bcad34bd19dfd2f5408b6c5c4cdb23215",
-    "recalculated_offchain_featureHash": "0x46137cbc5184b01f62c3da0133bfbd976c7c86c96cbfcf8ef36824d4b2f7f8d3",
+    "txIdHash": "0x432625981e62bd097f333d64f2fc9141f2acb7a977684b1d8e8f0e9b00a90311",
+    "featureHash": "0x725d5b193bbaaa6b7797dd30da880433e13dfd86796414091a7332785a2f4fbc",
+    "original_featureHash": "0x2b4e73b9688993672135a95b13390b1dfc3a92972705079914c6198565051de8",
     "time_step": 38,
     "pred_label": 1,
-    "risk_score_float": 85.0001,
+    "risk_score_float": 85.0,
     "risk_score_uint8": 85,
     "decision": "BLOCK",
     "decision_code": 2,
     "is_tampered": true,
     "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 thêm +1e-4. Phát hiện lệch SHA-256 hash: 0x909f89bf... != 0x46137cbc..."
+    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0x2b4e73b9... != 0x725d5b19..."
   },
   {
-    "txId": "232438397_tampered_4",
-    "original_txId": "232438397",
-    "txIdHash": "0x0b5925023e0361f7f60db54dd48fe14b1b57435dd7bdb36ecab5326be55a3a59",
-    "registered_onchain_featureHash": "0x327a91deb91889338f192add94f390b8bfba83769e595abd10f4fee5b51ac322",
-    "recalculated_offchain_featureHash": "0x28aaf09a2ff600f6097a75d94be2f723c0b9599c54a7abc14aad77adbfe51e64",
-    "time_step": 39,
+    "txId": "230511892_tampered_4",
+    "txIdHash": "0x8bc52346088ee22df1edaf57528d9997af851503d9db59f2773393963e9702ec",
+    "featureHash": "0x127e2abb6e6995f8730d6dcf98c3d170799a0d4df55d7e40d26c9b8d684092b0",
+    "original_featureHash": "0x67fa8e3e334fb32b59d612f6160f138ded9ae03717c7cfa9e7b5f16184f9f110",
+    "time_step": 45,
     "pred_label": 1,
-    "risk_score_float": 85.0001,
+    "risk_score_float": 85.0,
     "risk_score_uint8": 85,
     "decision": "BLOCK",
     "decision_code": 2,
     "is_tampered": true,
     "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 thêm +1e-4. Phát hiện lệch SHA-256 hash: 0x327a91de... != 0x28aaf09a..."
+    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0x67fa8e3e... != 0x127e2abb..."
   },
   {
-    "txId": "230460314_tampered_5",
-    "original_txId": "230460314",
-    "txIdHash": "0xa555635b860d438a3f112752d296c25db9f7a3a117dbd0f3a8c7b5a4761b9c29",
-    "registered_onchain_featureHash": "0x5b74e154eea6c31d9f642e04863d7a03266f832557b6a8e8a304d5188a5a22ed",
-    "recalculated_offchain_featureHash": "0x0e15fedda768c3d4f540218f9baece71da5b70727edeb2bb8eb54b25557b3e9a",
-    "time_step": 40,
+    "txId": "232438400_tampered_5",
+    "txIdHash": "0x666b2fdcecc0f860abde0419ba38f8331a439750233be87efb604a501bf7cddc",
+    "featureHash": "0xe4f3400b6a8c0e6062fafa0840af582e4805b65bca9d9751a5317dc7d3d7e58e",
+    "original_featureHash": "0x3ad9b25c100cd3c6ada1c7e7e6a7a0246f81ee8f29968c85a9b766bcec42c02d",
+    "time_step": 35,
     "pred_label": 1,
-    "risk_score_float": 85.0001,
+    "risk_score_float": 85.0,
     "risk_score_uint8": 85,
     "decision": "BLOCK",
     "decision_code": 2,
     "is_tampered": true,
     "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 thêm +1e-4. Phát hiện lệch SHA-256 hash: 0x5b74e154... != 0x0e15fedd..."
+    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0x3ad9b25c... != 0xe4f3400b..."
   }
 ]
