@@ -1,0 +1,11 @@
+Source,Model,Features,Seeds_compared,Precision,Recall,F1_illicit,PR_AUC,ROC_AUC
+BF-24 (comparison_multiseed.csv),RF,Raw (166),5,0.0,0.0,0.0,0.0,0.0
+BF-24 (comparison_multiseed.csv),RF,Raw + Topo (171),5,0.0,0.0,0.0,0.0,0.0
+BF-24 (comparison_multiseed.csv),XGB,Raw (166),5,0.0,0.0,0.0,0.0,0.0
+BF-24 (comparison_multiseed.csv),XGB,Raw + Topo (171),5,0.0,0.0,0.0,0.0,0.0
+BF-28 (hybrid_stacking_comparison.csv),XGB,Raw + Topo (171),5,4.9e-05,3.5e-05,4.4e-05,2.8e-05,3.4e-05
+BF-28 (hybrid_stacking_comparison.csv),RF,Raw + Topo (171),5,4.6e-05,2.7e-05,2.7e-05,6e-06,2.1e-05
+BF-28 (hybrid_stacking_comparison.csv),XGB,Hybrid-1D (172),5,3e-05,1e-05,3e-06,4.5e-05,4.9e-05
+BF-28 (hybrid_stacking_comparison.csv),RF,Hybrid-1D (172),5,4.2e-05,2e-06,1.3e-05,2.6e-05,4.3e-05
+BF-28 (hybrid_stacking_comparison.csv),XGB,Hybrid-3D (174),5,2.9e-05,4.8e-05,8e-06,4.4e-05,2.1e-05
+BF-28 (hybrid_stacking_comparison.csv),RF,Hybrid-3D (174),5,4.6e-05,4.3e-05,2e-05,1.5e-05,3.8e-05
