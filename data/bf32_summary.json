@@ -1,0 +1,51 @@
+{
+  "model": "Hybrid-3D-174_RandomForest",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "labeled_test_nodes": 16670,
+  "test_shape_by_seed": [
+    5,
+    16670,
+    174
+  ],
+  "modality_share_pct": {
+    "GAT_OOF_Stack": 17.311654471680534,
+    "NetworkX_Topo_5": 0.3138769972833373,
+    "Raw_Elliptic_166": 82.37446853103611
+  },
+  "shap_additivity_max_errors_by_seed": [
+    1.3870535137128215e-08,
+    1.771042568154968e-08,
+    1.4453526347990575e-08,
+    1.3538706981897075e-08,
+    1.3000745265057123e-08
+  ],
+  "paired_cases": 10,
+  "unique_paired_transactions": 8,
+  "unmatched_cases": 25,
+  "common_features": 165,
+  "mean_spearman_neighborhood": 0.4287879678358668,
+  "mean_spearman_target": 0.4737234525685893,
+  "mean_top5_overlap_count": 1.0,
+  "mean_top10_overlap_count": 2.3,
+  "source_sha256": {
+    "shap_seed_0.npz": "3c9ca6445276eb2999ae5b98cff2be839952e30bd97a384a1bb4188dfbad0b26",
+    "shap_seed_1.npz": "054f03ba21c04668f8e64043b4626ef7d63b1c231ea228dd388b6ac8f1a40f86",
+    "shap_seed_2.npz": "b4d8e14a0c65c5e1b9f09eab153fe15700978db10f3afbe435406a40e7ba19c2",
+    "shap_seed_3.npz": "793f31f5334008dd3033de6d055a824d59fe52bac73ebaf83af235559e6fae37",
+    "shap_seed_4.npz": "ec327d11f9da625c3d27f272740f10b0f2f011461d9de8fa5dacc49668d18ade",
+    "hybrid_shap_test.npz": "a51b30dc713c27842a141e7f14d6de087f4477f6a365dcb0a8319f312f836958",
+    "txid_to_idx.json": "4bdeb5a5c0883d2907552993f4056e0d083a91effa8a6e23df807ac8fe0497b7",
+    "elliptic_hybrid_calibrated.pt": "1455ddfb9067db6089702afe160c1c2922b0eec10cbeb9dbafbf7f6488ade0fd",
+    "bf31_seed0": "115e5bed06b3f5dad575ee40d4f495048e835d4eadf0ceeacd1448409e55928e",
+    "bf31_seed1": "13ae0863fc6689789c013ab454d0caf61c6573fc3b6e8029a89a6d00d9f6da16",
+    "bf31_seed2": "6a4823e9905ea637fa60ca3ba752a97d3989053aad50f5c9b0cbe19f6ed30499",
+    "bf31_seed3": "6f12cf7f24db75f6a03c3b9498159e73364a1b3505fc4897acaa651a8d65d7a4",
+    "bf31_seed4": "b57f8903f81a5ceba8e127933dfa92419371a17bf987bc2a0b6229b2856d0c23"
+  }
+}
