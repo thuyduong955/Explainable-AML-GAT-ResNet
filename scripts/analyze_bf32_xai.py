@@ -9,11 +9,8 @@ from tempfile import TemporaryDirectory
 import matplotlib
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+from scipy.stats import rankdata
 import torch
-
-from models.gat_resnet import GATResNet
-from scripts.explain_gat_resnet import explain_node, load_test_graph
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -24,6 +21,7 @@ RAW_FEATURES = tuple(
     [f"local_feat_{i}" for i in range(1, 94)] + [f"agg_feat_{i}" for i in range(1, 73)]
 )
 MODEL = "Hybrid-3D-174_RandomForest"
+IG_DELTA_THRESHOLD = 0.01
 
 
 def file_hash(path):
@@ -101,7 +99,7 @@ def assemble_shap(source, calibrated, nodes, output):
     ranking.to_csv(output / "data/hybrid_shap_ranking.csv", index=False)
     shares = ranking.groupby("modality")["importance_share_pct"].sum().to_dict()
     plot_beeswarm(names, mean, values, ranking["feature"].head(20), output / "outputs/figures/shap_summary_hybrid.png")
-    return tx_ids, shap_by_seed, shares, hashes, residuals
+    return tx_ids, shap_by_seed, values[:, -3:], shares, hashes, residuals
 
 
 def plot_beeswarm(names, shap, values, top_features, path):
@@ -136,103 +134,206 @@ def plot_beeswarm(names, shap, values, top_features, path):
     plt.close(fig)
 
 
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def seed_inputs(roots, seed):
+    folders = [root / f"seed{seed}" for root in roots if (root / f"seed{seed}").is_dir()]
+    if len(folders) != 1:
+        raise ValueError(f"Expected one BF-31 directory for seed {seed}, found {len(folders)}")
+    folder, = folders
+    full = folder / "integrated_gradients.npz"
+    if full.is_file():
+        return folder, folder / "stage_provenance.json", [full]
+    manifest = folder / "stage_provenance_all_test.json"
+    parts = sorted(read_json(manifest)["ig_files"], key=lambda item: item["start_row_inclusive"])
+    cursor = 0
+    for part in parts:
+        if part["start_row_inclusive"] != cursor or part["end_row_exclusive"] <= cursor:
+            raise ValueError(f"Invalid IG row ranges for seed {seed}")
+        cursor = part["end_row_exclusive"]
+    if cursor != read_json(manifest)["ig_rows"] or not parts:
+        raise ValueError(f"Incomplete IG row ranges for seed {seed}")
+    return folder, manifest, [folder / part["file"] for part in parts]
+
+
+def load_ig(paths, rows):
+    keys = ("tx_id", "target_attribution", "neighborhood_absolute", "convergence_delta")
+    arrays = {key: [] for key in keys}
+    for path in paths:
+        with np.load(path, allow_pickle=False) as data:
+            count = len(data["tx_id"])
+            np.testing.assert_array_equal(data["feature_index"], np.arange(len(RAW_FEATURES)))
+            for key in keys:
+                values = data[key]
+                expected = (count, len(RAW_FEATURES)) if "attribution" in key or key == "neighborhood_absolute" else (count,)
+                if values.shape != expected or not np.isfinite(values).all():
+                    raise ValueError(f"Invalid {key} in {path.name}")
+                arrays[key].append(values)
+    merged = {key: np.concatenate(value) for key, value in arrays.items()}
+    if len(merged["tx_id"]) != rows or np.any(merged["neighborhood_absolute"] < 0):
+        raise ValueError("Unexpected BF-31 attribution coverage or magnitude")
+    return merged
+
+
+def row_spearman(left, right):
+    def centered_ranks(values):
+        ranks = rankdata(values, axis=1)
+        return ranks - ranks.mean(axis=1, keepdims=True)
+
+    left, right = centered_ranks(left), centered_ranks(right)
+    norm = np.linalg.norm(left, axis=1) * np.linalg.norm(right, axis=1)
+    return np.divide(np.einsum("ij,ij->i", left, right), norm,
+                     out=np.full(len(left), np.nan), where=norm > 0)
+
+
 def stable_ranks(values):
-    order = np.argsort(-values, kind="stable")
-    ranks = np.empty(len(order), dtype=int)
-    ranks[order] = np.arange(1, len(order) + 1)
+    order = np.argsort(-values, axis=1, kind="stable")
+    ranks = np.empty_like(order)
+    np.put_along_axis(ranks, order, np.arange(1, values.shape[1] + 1)[None, :], axis=1)
     return ranks
 
 
-def compare(bf31, x, edges, nodes, tx_ids, shap_by_seed, output):
-    node_by_tx = {int(tx_id): i for i, tx_id in enumerate(nodes.tx_id)}
-    shap_by_tx = {int(tx_id): i for i, tx_id in enumerate(tx_ids)}
-    rows, features, incoming, skipped, hashes = [], [], [], [], {}
+def write_attention(path, seed, ids, selected, directory):
+    kept = np.zeros(len(ids), dtype=bool)
+    kept[selected] = True
+    output = directory / "bf32_attention_context.csv.gz"
+    summaries = []
+    with np.load(path, allow_pickle=False) as data:
+        np.testing.assert_array_equal(data["tx_id"], ids)
+        for layer, heads in enumerate((4, 4, 1), start=1):
+            src, dst = data[f"edge_index_{layer}"]
+            weights = data[f"attention_{layer}"]
+            if (weights.shape != (len(src), heads) or
+                    np.any((src < 0) | (src >= len(ids)) | (dst < 0) | (dst >= len(ids))) or
+                    not np.isfinite(weights).all() or np.any(weights < 0)):
+                raise ValueError(f"Invalid attention for seed {seed}, layer {layer}")
+            mask = kept[dst] & (src != dst)
+            src, dst, weights = src[mask], dst[mask], weights[mask]
+            for head in range(heads):
+                frame = pd.DataFrame({"src_tx_id": ids[src], "dst_tx_id": ids[dst], "attention": weights[:, head]})
+                frame = frame.sort_values(["dst_tx_id", "attention", "src_tx_id"], ascending=[True, False, True])
+                top = frame.groupby("dst_tx_id", sort=False).head(5).assign(seed=seed, layer=layer, head=head)
+                header = not output.exists()
+                top[["seed", "layer", "head", "src_tx_id", "dst_tx_id", "attention"]].to_csv(
+                    output, mode="a", header=header, index=False, compression="gzip", float_format="%.9g",
+                )
+                summaries.append({"seed": seed, "layer": layer, "head": head,
+                                  "transactions_with_incoming_edges": top.dst_tx_id.nunique(),
+                                  "exported_edges": len(top)})
+    return summaries
+
+
+def comparison_metrics(frame):
+    columns = ("spearman_neighborhood", "spearman_target", "top5_overlap_count", "top10_overlap_count")
+    result = {"paired_cases": len(frame)}
+    for name in columns:
+        valid = frame[name].dropna()
+        result[f"mean_{name}"] = float(valid.mean()) if len(valid) else None
+    for name in columns[:2]:
+        result[f"defined_{name}"] = int(frame[name].count())
+    return result
+
+
+def compare(args, nodes, ids, shap_by_seed, stage2_reference, directory):
+    rows, features, attention, hashes = [], [], [], {}
+    observed = nodes.set_index("tx_id").loc[ids]
     for seed in SEEDS:
-        folder = bf31 / f"seed{seed}"
-        report = json.loads((folder / "run.json").read_text(encoding="utf-8"))
-        weights = Path("models/best_gat_resnet.pt") if seed == 0 else bf31 / "checkpoints" / f"seed{seed}" / "best_gat_resnet.pt"
-        hashes[f"bf31_seed{seed}"] = file_hash(weights)
-        if hashes[f"bf31_seed{seed}"] != report["checkpoint_sha256"]:
+        folder, manifest_path, paths = seed_inputs(args.bf31, seed)
+        manifest = read_json(manifest_path)
+        if manifest["seed"] != seed or manifest["ig_scope"] != "all" or manifest["ig_rows"] != len(nodes):
+            raise ValueError(f"BF-31 seed {seed} requires a full-test export")
+        checkpoint_dir = args.checkpoints or folder.parent / "checkpoints"
+        checkpoint = checkpoint_dir / f"best_gat_resnet_seed{seed}.pt"
+        training_file = checkpoint_dir / f"training_seed{seed}.json"
+        training = read_json(training_file)
+        digest = file_hash(checkpoint)
+        if training["seed"] != seed or digest != training["checkpoint_sha256"] or digest != manifest["checkpoint_sha256"]:
             raise ValueError(f"Checkpoint does not match the BF-31 export for seed {seed}")
-        model = GATResNet().eval().requires_grad_(False)
-        model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True), strict=True)
-        with torch.no_grad():
-            logits = model(x, edges)
-        attention = pd.read_csv(folder / "attention.csv", usecols=[
-            "src_tx_id", "dst_tx_id", "layer", "head", "attention", "is_self_loop",
-        ])
-        cases = json.loads((folder / "explanations.json").read_text(encoding="utf-8"))
-        for case in cases:
-            tx_id = int(case["tx_id"])
-            if tx_id not in shap_by_tx:
-                skipped.append({"seed": seed, "tx_id": tx_id, "reason": "missing_labeled_test_shap"})
-                continue
-            node = node_by_tx[tx_id]
-            # Recompute all raw-feature attributions on the exact BF-31 checkpoint and case.
-            ig = explain_node(model, x, edges, node, logits[node, 1], len(RAW_FEATURES), report["integration_steps"])
-            entries = sorted(ig["features"], key=lambda f: f["feature_index"])
-            tree = shap_by_seed[seed, shap_by_tx[tx_id], 1:166]
-            magnitude = np.asarray([f["absolute_attribution"] for f in entries])
-            target = np.asarray([f["target_attribution"] for f in entries])
-            tree_rank, ig_rank = stable_ranks(np.abs(tree)), stable_ranks(magnitude)
-            rows.append({
-                "seed": seed, "tx_id": tx_id, "label": int(nodes.iloc[node].label),
-                "time_step": int(nodes.iloc[node].time_step),
-                "spearman_neighborhood": spearmanr(np.abs(tree), magnitude).statistic,
-                "spearman_target": spearmanr(np.abs(tree), np.abs(target)).statistic,
-                "top5_overlap_count": int(np.sum((tree_rank <= 5) & (ig_rank <= 5))),
-                "top10_overlap_count": int(np.sum((tree_rank <= 10) & (ig_rank <= 10))),
-                "ig_convergence_delta": ig["convergence_delta"],
-            })
-            for j, name in enumerate(RAW_FEATURES):
-                features.append({
-                    "seed": seed, "tx_id": tx_id, "feature": name, "tree_shap": tree[j],
-                    "ig_neighborhood_abs": magnitude[j], "ig_target": target[j],
-                    "tree_shap_rank": tree_rank[j], "ig_rank": ig_rank[j],
-                })
-            selected = attention[(attention.dst_tx_id == tx_id) & ~attention.is_self_loop]
-            selected = selected.sort_values(["layer", "head", "attention", "src_tx_id"],
-                                            ascending=[True, True, False, True]).groupby(["layer", "head"]).head(5)
-            incoming.append(selected.assign(seed=seed))
-        print(f"Compared seed {seed}", flush=True)
-    if not rows:
-        raise ValueError("No BF-31 cases match the labeled TreeSHAP test set")
-    result = pd.DataFrame(rows)
-    result.to_csv(output / "data/bf32_shap_ig_comparison.csv", index=False)
-    pd.DataFrame(features).to_csv(output / "data/bf32_feature_comparison.csv", index=False)
-    pd.DataFrame(skipped, columns=["seed", "tx_id", "reason"]).to_csv(output / "data/bf32_unmatched_cases.csv", index=False)
-    pd.concat(incoming, ignore_index=True).to_csv(output / "data/bf32_attention_context.csv", index=False)
-    return result, skipped, hashes
+
+        with np.load(folder / "stage_provenance.npz", allow_pickle=False) as stage:
+            seed_ids = stage["tx_id"]
+            np.testing.assert_array_equal(seed_ids, nodes["tx_id"])
+            np.testing.assert_array_equal(stage["label"], nodes["label"])
+            np.testing.assert_array_equal(stage["time_step"], nodes["time_step"])
+            positions = pd.Index(seed_ids).get_indexer(ids)
+            if (positions < 0).any():
+                raise ValueError(f"Missing BF-31 transactions in seed {seed}")
+            np.testing.assert_array_equal(stage["bf28_stage2_stacking"][positions], stage2_reference)
+
+        ig = load_ig(paths, len(nodes))
+        np.testing.assert_array_equal(ig["tx_id"], seed_ids)
+        tree = np.abs(shap_by_seed[seed, :, 1:166])
+        target = np.abs(ig["target_attribution"][positions])
+        neighborhood = ig["neighborhood_absolute"][positions]
+        delta = ig["convergence_delta"][positions]
+        tree_rank, ig_rank = stable_ranks(tree), stable_ranks(neighborhood)
+        rows.append(pd.DataFrame({
+            "seed": seed, "tx_id": ids, "label": observed["label"].to_numpy(),
+            "time_step": observed["time_step"].to_numpy(),
+            "spearman_neighborhood": row_spearman(tree, neighborhood),
+            "spearman_target": row_spearman(tree, target),
+            "top5_overlap_count": ((tree_rank <= 5) & (ig_rank <= 5)).sum(axis=1),
+            "top10_overlap_count": ((tree_rank <= 10) & (ig_rank <= 10)).sum(axis=1),
+            "ig_convergence_delta": delta, "ig_abs_delta_gt_threshold": np.abs(delta) > IG_DELTA_THRESHOLD,
+        }))
+        features.append(pd.DataFrame({
+            "seed": seed, "feature": RAW_FEATURES, "mean_abs_tree_shap": tree.mean(axis=0),
+            "mean_abs_ig_target": target.mean(axis=0), "mean_abs_ig_neighborhood": neighborhood.mean(axis=0),
+            "mean_tree_shap_rank": tree_rank.mean(axis=0), "mean_ig_neighborhood_rank": ig_rank.mean(axis=0),
+        }))
+        attention_path = folder / "attention_weights.npz"
+        attention.extend(write_attention(attention_path, seed, seed_ids, positions, directory))
+        sources = [manifest_path, folder / "stage_provenance.npz", attention_path, training_file, *paths]
+        hashes.update({f"bf31_seed{seed}/{p.name}": file_hash(p) for p in sources})
+        hashes[f"bf31_seed{seed}/checkpoint"] = digest
+        print(f"Compared seed {seed}: {len(ids):,} transactions", flush=True)
+
+    result = pd.concat(rows, ignore_index=True)
+    result.to_csv(directory / "bf32_shap_ig_comparison.csv", index=False, float_format="%.9g")
+    pd.concat(features, ignore_index=True).to_csv(directory / "bf32_feature_comparison.csv", index=False)
+    pd.DataFrame(attention).to_csv(directory / "bf32_attention_context.csv", index=False)
+    unmatched = nodes.loc[~nodes.tx_id.isin(ids), ["tx_id", "label", "time_step"]]
+    unmatched.assign(reason="missing_labeled_test_shap").to_csv(directory / "bf32_unmatched_cases.csv", index=False)
+    return result, len(unmatched), hashes
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--bf31", type=Path, required=True)
+    parser.add_argument("--bf31", type=Path, nargs="+", required=True)
+    parser.add_argument("--checkpoints", type=Path, help="Shared directory for BF-31 checkpoint and training files")
     parser.add_argument("--calibrated", type=Path, required=True)
-    parser.add_argument("--elliptic", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Choose a new output directory")
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    x, edges, nodes = load_test_graph(args.elliptic)
+    seed_zero, _, _ = seed_inputs(args.bf31, 0)
+    with np.load(seed_zero / "stage_provenance.npz", allow_pickle=False) as stage:
+        nodes = pd.DataFrame({key: stage[key] for key in ("tx_id", "label", "time_step")})
+    if nodes.tx_id.duplicated().any() or set(nodes.time_step) != set(range(35, 50)):
+        raise ValueError("Expected unique BF-31 transactions covering test time steps 35–49")
+
     with TemporaryDirectory(dir=args.output.parent, prefix=".bf32-") as directory:
         output = Path(directory) / "export"
         (output / "data").mkdir(parents=True)
         (output / "outputs/figures").mkdir(parents=True)
-        ids, shap, shares, hashes, residuals = assemble_shap(args.source, args.calibrated, nodes, output)
-        result, skipped, checkpoints = compare(args.bf31, x, edges, nodes, ids, shap, output)
+        ids, shap, stack, shares, hashes, residuals = assemble_shap(args.source, args.calibrated, nodes, output)
+        result, unmatched, checkpoints = compare(args, nodes, ids, shap, stack, output / "data")
+        flagged = result.ig_abs_delta_gt_threshold
         summary = {
-            "model": MODEL, "seeds": SEEDS, "labeled_test_nodes": len(ids),
+            "model": MODEL, "seeds": SEEDS, "test_nodes": len(nodes), "labeled_test_nodes": len(ids),
             "test_shape_by_seed": list(shap.shape), "modality_share_pct": shares,
             "shap_additivity_max_errors_by_seed": residuals,
-            "paired_cases": len(result), "unique_paired_transactions": int(result.tx_id.nunique()),
-            "unmatched_cases": len(skipped), "common_features": len(RAW_FEATURES),
-            "mean_spearman_neighborhood": result.spearman_neighborhood.mean(),
-            "mean_spearman_target": result.spearman_target.mean(),
-            "mean_top5_overlap_count": result.top5_overlap_count.mean(),
-            "mean_top10_overlap_count": result.top10_overlap_count.mean(),
+            "shap_scope": "BF-28 labeled test transactions, t=35..49",
+            "matching": "same transaction ID and run seed, distinct Stage 1 and Stage 2 models",
+            "unique_paired_transactions": len(ids), "unmatched_test_transactions": unmatched,
+            "common_features": len(RAW_FEATURES), **comparison_metrics(result),
+            "metrics_by_seed": {str(seed): comparison_metrics(frame) for seed, frame in result.groupby("seed")},
+            "ig_abs_delta_threshold": IG_DELTA_THRESHOLD, "ig_abs_delta_gt_threshold": int(flagged.sum()),
+            "sensitivity_without_flagged_rows": comparison_metrics(result.loc[~flagged]),
             "source_sha256": hashes | checkpoints,
         }
         (output / "data/bf32_summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False), encoding="utf-8")
