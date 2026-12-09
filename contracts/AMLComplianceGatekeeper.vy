@@ -14,6 +14,9 @@
 # ==============================================================================
 MAX_SCORE: public(constant(uint8)) = 100
 
+DEFAULT_WARN_THRESHOLD: public(constant(uint8)) = 40
+DEFAULT_BLOCK_THRESHOLD: public(constant(uint8)) = 75
+
 DECISION_ALLOW: public(constant(uint8)) = 0
 DECISION_WARN: public(constant(uint8)) = 1
 DECISION_BLOCK: public(constant(uint8)) = 2
@@ -36,7 +39,7 @@ struct Assessment:
 
 struct PackedAssessment:
     packed_meta: uint256   # [0..7]=risk_score | [8..15]=decision | [16]=exists | [17..80]=timestamp
-    feature_hash: bytes32  # Full 32-byte SHA-256 digest of 271-feature vector
+    feature_hash: bytes32  # Full 32-byte SHA-256 digest of 174-feature hybrid vector
 
 
 event AssessmentRecorded:
@@ -140,7 +143,7 @@ def submitAssessment(tx_id_hash: bytes32, feature_hash: bytes32, risk_score: uin
     """
     @notice Submit an immutable AML risk assessment for a transaction hash.
     @param tx_id_hash Keccak-256 hash of the transaction identifier.
-    @param feature_hash SHA-256 hash of the 271-feature vector.
+    @param feature_hash SHA-256 hash of the 174-feature hybrid vector.
     @param risk_score Calibrated AML risk score in range 0..100.
     """
     assert self.authorized_operators[msg.sender], "AML: unauthorized"

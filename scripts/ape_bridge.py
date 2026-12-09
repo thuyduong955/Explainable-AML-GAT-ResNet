@@ -22,7 +22,9 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Tuple, Union
+from urllib.parse import urlparse
 
+import requests
 from dotenv import load_dotenv
 from eth_account import Account
 from eth_utils import keccak, to_checksum_address
@@ -74,8 +76,9 @@ GAS_LIMIT_BUFFER_MULTIPLIER = 1.15
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CALIBRATION_CONFIG_PATH = PROJECT_ROOT / "data" / "calibration_config.json"
 DEFAULT_BUILD_ARTIFACT_PATH = PROJECT_ROOT / ".build" / "__local__.json"
+DEFAULT_LOCKED_ABI_PATH = PROJECT_ROOT / "abi" / "AMLComplianceGatekeeper.json"
 
-FeatureHashSource = Literal["vector_271d", "screening_record", "fallback_payload"]
+FeatureHashSource = Literal["vector_174d", "vector_271d", "screening_record", "fallback_payload"]
 
 
 @dataclass(frozen=True)
@@ -89,8 +92,10 @@ class AIRiskPrediction:
     risk_score: int
     prob_illicit: Optional[float] = None
     predicted_label: str = "Licit"
-    model_version: str = "hybrid-gat-resnet-v1"
+    model_version: str = "hybrid-3d-174-rf"
     is_tampered: bool = False
+    registered_feature_hash: Optional[str] = None
+    recalculated_feature_hash: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -236,7 +241,11 @@ def load_calibration_thresholds(
     try:
         with path.open("r", encoding="utf-8") as fh:
             payload = json.load(fh)
-        thresholds = payload.get("smart_contract_thresholds", {})
+        thresholds = (
+            payload.get("smart_contract")
+            or payload.get("smart_contract_thresholds")
+            or {}
+        )
         t_warn = int(thresholds.get("T_warn", DEFAULT_WARN_THRESHOLD))
         t_block = int(thresholds.get("T_block", DEFAULT_BLOCK_THRESHOLD))
     except (OSError, ValueError, TypeError):
@@ -376,7 +385,27 @@ def normalize_ai_record(
 
     model_version = str(record.get("model_version", default_model_version))
 
-    raw_feature_hash = record.get("featureHash", record.get("feature_hash"))
+    raw_registered_hash = record.get(
+        "registered_onchain_featureHash",
+        record.get("original_featureHash"),
+    )
+    raw_recalculated_hash = record.get("recalculated_offchain_featureHash")
+
+    registered_feature_hash = (
+        normalize_bytes32(raw_registered_hash)
+        if raw_registered_hash is not None and str(raw_registered_hash).strip() != ""
+        else None
+    )
+    recalculated_feature_hash = (
+        normalize_bytes32(raw_recalculated_hash)
+        if raw_recalculated_hash is not None and str(raw_recalculated_hash).strip() != ""
+        else None
+    )
+
+    raw_feature_hash = record.get(
+        "featureHash",
+        record.get("feature_hash", raw_registered_hash),
+    )
     raw_features = record.get(
         "features",
         record.get("feature_vector", record.get("featureVector")),
@@ -386,7 +415,7 @@ def normalize_ai_record(
         feature_hash_source: FeatureHashSource = "screening_record"
     elif raw_features is not None:
         feature_hash = compute_feature_hash(raw_features)
-        feature_hash_source = "vector_271d"
+        feature_hash_source = "vector_174d" if len(raw_features) == 174 else "vector_271d"
     else:
         feature_hash = compute_fallback_payload_hash(
             tx_id=tx_id,
@@ -406,6 +435,8 @@ def normalize_ai_record(
         predicted_label=predicted_label,
         model_version=model_version,
         is_tampered=is_tampered,
+        registered_feature_hash=registered_feature_hash,
+        recalculated_feature_hash=recalculated_feature_hash,
     )
 
 
@@ -465,7 +496,7 @@ def _extract_records_from_json_payload(payload: Any, path: Path) -> List[Dict[st
                             item_copy["is_tampered"] = default_tampered
                         combined.append(item_copy)
             return combined
-        for key in ("predictions", "records", "items"):
+        for key in ("screening_records", "predictions", "records", "items"):
             if key in payload and isinstance(payload[key], list):
                 return payload[key]
     raise ValueError(f"JSON file must contain a list of prediction objects: {path}")
@@ -565,9 +596,9 @@ def run_sklearn_model_inference(
 
     meta_cols = {"node_idx", "txId", "tx_id", "time_step_raw", "y"}
     feature_cols = [c for c in df.columns if c not in meta_cols]
-    if len(feature_cols) != 166:
+    if len(feature_cols) not in (166, 174, 271):
         raise ValueError(
-            f"Feature schema mismatch: expected 166 features, got {len(feature_cols)}"
+            f"Feature schema mismatch: expected 166, 174, or 271 features, got {len(feature_cols)}"
         )
 
     if "txId" in df.columns:
@@ -705,7 +736,13 @@ class ComplianceWeb3Client:
         self._private_key = resolved_pk
         self.account = Account.from_key(resolved_pk)
         self.operator_address = to_checksum_address(self.account.address)
-        self.w3 = Web3(Web3.HTTPProvider(resolved_rpc, request_kwargs={"timeout": 30}))
+        host = (urlparse(resolved_rpc).hostname or "").lower()
+        if host in {"127.0.0.1", "localhost", "::1"}:
+            sess = requests.Session()
+            sess.trust_env = False
+            self.w3 = Web3(Web3.HTTPProvider(resolved_rpc, session=sess, request_kwargs={"timeout": 30}))
+        else:
+            self.w3 = Web3(Web3.HTTPProvider(resolved_rpc, request_kwargs={"timeout": 30}))
         if not self.w3.is_connected():
             raise ConnectionError(f"Unable to connect to Web3 RPC at {resolved_rpc}")
 
@@ -732,23 +769,33 @@ class ComplianceWeb3Client:
         self.contract = self.w3.eth.contract(address=checksum_addr, abi=self.abi)
         return self.contract
 
-    def deploy_contract(
+    def deploy_contract_with_receipt(
         self,
         t_warn: Optional[int] = None,
         t_block: Optional[int] = None,
-    ):
+    ) -> Tuple[Any, Any, float]:
         default_warn, default_block = load_calibration_thresholds()
         warn_val = default_warn if t_warn is None else int(t_warn)
         block_val = default_block if t_block is None else int(t_block)
 
         factory = self.w3.eth.contract(abi=self.abi, bytecode=self.bytecode)
         constructor_call = factory.constructor(warn_val, block_val)
+        start = time.perf_counter()
         receipt = self._send_contract_tx(constructor_call)
+        latency_sec = time.perf_counter() - start
         if int(receipt.status) != 1 or not receipt.contractAddress:
             raise RuntimeError(
                 f"Contract deployment failed (tx_hash={_bytes32_to_hex(bytes(receipt.transactionHash))})"
             )
-        return self.attach_contract(receipt.contractAddress)
+        return self.attach_contract(receipt.contractAddress), receipt, latency_sec
+
+    def deploy_contract(
+        self,
+        t_warn: Optional[int] = None,
+        t_block: Optional[int] = None,
+    ):
+        contract, _, _ = self.deploy_contract_with_receipt(t_warn=t_warn, t_block=t_block)
+        return contract
 
     def get_or_deploy_contract(
         self,

@@ -24,9 +24,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator, Sequence
+from urllib.parse import urlparse
 
 import eth_utils
 import pytest
+import requests
 from eth_account import Account
 from eth_account.signers.local import LocalAccount
 from hypothesis import given, settings
@@ -39,8 +41,14 @@ from web3.logs import DISCARD
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BUILD_ARTIFACT_PATH = REPO_ROOT / ".build" / "__local__.json"
+CALIBRATION_CONFIG_PATH = REPO_ROOT / "data" / "calibration_config.json"
+LOCKED_ABI_PATH = REPO_ROOT / "abi" / "AMLComplianceGatekeeper.json"
+CONTRACT_SOURCE_PATH = REPO_ROOT / "contracts" / "AMLComplianceGatekeeper.vy"
 T406_FIXTURE_PATH = REPO_ROOT / "tests" / "fixtures" / "screening_records_t406.json"
-OPTIONAL_BF33_RECORDS_PATH = REPO_ROOT / "data" / "screening_records.json"
+OPTIONAL_BF33_RECORDS_PATHS = (
+    REPO_ROOT / "data" / "bf33_screening_records.json",
+    REPO_ROOT / "data" / "screening_records.json",
+)
 
 ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
 ZERO_BYTES32 = b"\x00" * 32
@@ -251,11 +259,20 @@ def assert_constructor_reverts(
 # ---------------------------------------------------------------------------
 
 
+def _make_local_w3(rpc_url: str, timeout: int = 30) -> Web3:
+    host = (urlparse(rpc_url).hostname or "").lower()
+    if host in {"127.0.0.1", "localhost", "::1"}:
+        sess = requests.Session()
+        sess.trust_env = False
+        return Web3(Web3.HTTPProvider(rpc_url, session=sess, request_kwargs={"timeout": timeout}))
+    return Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": timeout}))
+
+
 @pytest.fixture(scope="module")
 def anvil_rpc_url() -> Iterator[str]:
     external_url = os.environ.get("ANVIL_RPC_URL")
     if external_url:
-        w3 = Web3(Web3.HTTPProvider(external_url, request_kwargs={"timeout": 15}))
+        w3 = _make_local_w3(external_url, timeout=15)
         if not w3.is_connected():
             raise RuntimeError(f"Unable to connect to ANVIL_RPC_URL={external_url}")
         yield external_url
@@ -271,7 +288,7 @@ def anvil_rpc_url() -> Iterator[str]:
         stderr=subprocess.PIPE,
     )
     try:
-        w3 = Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 15}))
+        w3 = _make_local_w3(rpc_url, timeout=15)
         deadline = time.monotonic() + 15.0
         while time.monotonic() < deadline:
             if proc.poll() is not None:
@@ -297,7 +314,7 @@ def anvil_rpc_url() -> Iterator[str]:
 
 @pytest.fixture(scope="module")
 def w3_client(anvil_rpc_url: str) -> Web3:
-    w3 = Web3(Web3.HTTPProvider(anvil_rpc_url, request_kwargs={"timeout": 30}))
+    w3 = _make_local_w3(anvil_rpc_url, timeout=30)
     assert w3.is_connected(), f"Web3 failed to connect to {anvil_rpc_url}"
     return w3
 
@@ -1169,18 +1186,28 @@ def test_t4_06_offchain_271d_feature_tampering_detection(
 
     assert mismatches == 5
 
-    # Conditional BF-33 data/screening_records.json verification (read-only if present on disk)
-    if OPTIONAL_BF33_RECORDS_PATH.exists():
-        raw = json.loads(OPTIONAL_BF33_RECORDS_PATH.read_text(encoding="utf-8"))
+    # Conditional BF-33 data/bf33_screening_records.json (or screening_records.json) verification
+    bf33_path = next((p for p in OPTIONAL_BF33_RECORDS_PATHS if p.exists()), None)
+    if bf33_path is not None:
+        raw = json.loads(bf33_path.read_text(encoding="utf-8"))
         rows = (
             raw
             if isinstance(raw, list)
-            else raw.get("predictions", raw.get("records", []))
+            else raw.get(
+                "screening_records",
+                raw.get("predictions", raw.get("records", [])),
+            )
         )
         tampered_rows = [
             r
             for r in rows
             if r.get("is_tampered") is True
+            or (
+                r.get("registered_onchain_featureHash")
+                and r.get("recalculated_offchain_featureHash")
+                and r.get("recalculated_offchain_featureHash")
+                != r.get("registered_onchain_featureHash")
+            )
             or (
                 r.get("original_featureHash")
                 and r.get("featureHash")
@@ -1193,10 +1220,16 @@ def test_t4_06_offchain_271d_feature_tampering_detection(
                 for idx, row in enumerate(tampered_rows):
                     base_tx_id = row.get("txId", f"bf33-{idx}")
                     tx_id_hash = row.get("txIdHash") or keccak_tx_id_hex(base_tx_id)
-                    orig_hash = row.get("original_featureHash")
-                    if not orig_hash:
+                    orig_hash = row.get(
+                        "registered_onchain_featureHash",
+                        row.get("original_featureHash"),
+                    )
+                    recalc_hash = row.get(
+                        "recalculated_offchain_featureHash",
+                        row.get("featureHash"),
+                    )
+                    if not orig_hash or not recalc_hash:
                         continue
-                    # Use distinct txIdHash suffix if duplicate exists in screening_records.json
                     commit_key = tx_id_hash
                     if commit_key in committed:
                         commit_key = keccak_tx_id_hex(f"{tx_id_hash}-dup-{idx}")
@@ -1216,11 +1249,196 @@ def test_t4_06_offchain_271d_feature_tampering_detection(
                     onchain_hash = "0x" + gatekeeper.functions.getAssessment(
                         hex_to_bytes32(commit_key)
                     ).call()[2].hex()
-                    assert row["featureHash"] != onchain_hash
+                    assert onchain_hash == orig_hash
+                    assert recalc_hash != onchain_hash
 
                     vec = row.get("features") or row.get("feature_vector")
                     if isinstance(vec, list):
                         assert compute_feature_hash_hex(vec) != onchain_hash
+
+
+def test_calibration_config_174d_and_locked_abi_alignment(
+    gatekeeper: Contract,
+) -> None:
+    """BF-35 Sync: Verify contract defaults, locked ABI, and data/calibration_config.json (174D) match 100%."""
+    assert CALIBRATION_CONFIG_PATH.exists(), f"Missing {CALIBRATION_CONFIG_PATH}"
+    cal = json.loads(CALIBRATION_CONFIG_PATH.read_text(encoding="utf-8"))
+    assert cal.get("feature_count") == 174
+    assert "smart_contract" in cal, "Expected 'smart_contract' section in calibration_config.json"
+
+    sc_cfg = cal["smart_contract"]
+    assert sc_cfg["contract_file"] == "contracts/AMLComplianceGatekeeper.vy"
+    t_warn = int(sc_cfg["T_warn"])
+    t_block = int(sc_cfg["T_block"])
+    mapping = sc_cfg["mapping"]
+
+    assert (t_warn, t_block) == (40, 75)
+    assert mapping == {"0": "ALLOW", "1": "WARN", "2": "BLOCK"}
+
+    # Verify on-chain contract constants & initialized thresholds
+    assert gatekeeper.functions.DEFAULT_WARN_THRESHOLD().call() == t_warn
+    assert gatekeeper.functions.DEFAULT_BLOCK_THRESHOLD().call() == t_block
+    assert gatekeeper.functions.warning_threshold().call() == t_warn
+    assert gatekeeper.functions.blocking_threshold().call() == t_block
+    assert gatekeeper.functions.DECISION_ALLOW().call() == 0
+    assert gatekeeper.functions.DECISION_WARN().call() == 1
+    assert gatekeeper.functions.DECISION_BLOCK().call() == 2
+    assert gatekeeper.functions.MAX_SCORE().call() == 100
+
+    # Verify locked ABI artifact matches compiled contract & source SHA-256
+    assert LOCKED_ABI_PATH.exists(), f"Missing locked ABI at {LOCKED_ABI_PATH}"
+    locked = json.loads(LOCKED_ABI_PATH.read_text(encoding="utf-8"))
+    expected_sha256 = "0x" + hashlib.sha256(CONTRACT_SOURCE_PATH.read_bytes()).hexdigest()
+    assert locked["source_sha256"] == expected_sha256
+    assert locked["default_thresholds"] == {"T_warn": 40, "T_block": 75}
+    assert locked["decision_enum"] == {"0": "ALLOW", "1": "WARN", "2": "BLOCK"}
+    assert locked["feature_count"] == 174
+
+    build = json.loads(BUILD_ARTIFACT_PATH.read_text(encoding="utf-8"))
+    compiled_abi = build["contractTypes"]["AMLComplianceGatekeeper"]["abi"]
+    assert locked["abi"] == compiled_abi
+
+    ape_bridge = _import_ape_bridge()
+    assert ape_bridge.load_calibration_thresholds(CALIBRATION_CONFIG_PATH) == (40, 75)
+
+
+def test_t3_t406_bf33_174d_screening_records_end_to_end_on_anvil(
+    w3_client: Web3,
+    gatekeeper: Contract,
+    anvil_accounts: AnvilRoleAccounts,
+) -> None:
+    """BF-35 174D Audit: Run T3 clean flows (ALLOW/WARN/BLOCK) and T4-06 tamper checks on real BF-33 174D JSON."""
+    bf33_path = next((p for p in OPTIONAL_BF33_RECORDS_PATHS if p.exists()), None)
+    if bf33_path is None:
+        pytest.skip("BF-33 174D screening records JSON not present in data/")
+
+    payload = json.loads(bf33_path.read_text(encoding="utf-8"))
+    if isinstance(payload, dict) and "audit_summary" in payload:
+        assert payload["audit_summary"]["feature_dimensions"] == 174
+        assert payload["audit_summary"]["nan_inf_count"] == 0
+
+    rows = (
+        payload
+        if isinstance(payload, list)
+        else payload.get("screening_records", payload.get("predictions", payload.get("records", [])))
+    )
+    clean_rows = [r for r in rows if not r.get("is_tampered", False)]
+    tampered_rows = [r for r in rows if r.get("is_tampered", False)]
+    assert len(clean_rows) >= 6, f"Expected >= 6 clean records in {bf33_path}, got {len(clean_rows)}"
+    assert len(tampered_rows) >= 5, f"Expected >= 5 tampered T4-06 records in {bf33_path}, got {len(tampered_rows)}"
+
+    owner = anvil_accounts.owner
+    demo_caller = anvil_accounts.attacker_b
+    seen_tiers: set[int] = set()
+
+    # 1. Submit all clean 174D records and execute requestDemoTransaction across ALLOW / WARN / BLOCK
+    for rec in clean_rows:
+        assert int(rec["time_step"]) >= 35
+        tx_id_str = str(rec["txId"])
+        tx_id_hash_hex = rec["txIdHash"]
+        assert tx_id_hash_hex == keccak_tx_id_hex(tx_id_str)
+        score = int(rec["risk_score_uint8"])
+        expected_dec = reference_decision(score, DEFAULT_WARN_THRESHOLD, DEFAULT_BLOCK_THRESHOLD)
+        assert int(rec["decision"]) == expected_dec
+        seen_tiers.add(expected_dec)
+
+        feature_hash_hex = rec["featureHash"]
+        rcpt = send_raw_tx(
+            w3_client,
+            gatekeeper.functions.submitAssessment(
+                hex_to_bytes32(tx_id_hash_hex),
+                hex_to_bytes32(feature_hash_hex),
+                score,
+            ),
+            owner,
+        )
+        assert rcpt.status == 1
+        events = gatekeeper.events.AssessmentRecorded().process_receipt(rcpt, errors=DISCARD)
+        assert len(events) == 1
+        assert events[0]["args"]["risk_score"] == score
+        assert events[0]["args"]["decision"] == expected_dec
+
+        stored = gatekeeper.functions.getAssessment(hex_to_bytes32(tx_id_hash_hex)).call()
+        assert stored[0] == score
+        assert stored[1] == expected_dec
+        assert "0x" + stored[2].hex() == feature_hash_hex
+        assert stored[4] is True
+
+        if expected_dec == DECISION_ALLOW:
+            demo_rcpt = send_raw_tx(
+                w3_client,
+                gatekeeper.functions.requestDemoTransaction(hex_to_bytes32(tx_id_hash_hex)),
+                demo_caller,
+            )
+            assert demo_rcpt.status == 1
+            exec_events = gatekeeper.events.DemoTransactionExecuted().process_receipt(
+                demo_rcpt, errors=DISCARD
+            )
+            assert len(exec_events) == 1
+        elif expected_dec == DECISION_WARN:
+            demo_rcpt = send_raw_tx(
+                w3_client,
+                gatekeeper.functions.requestDemoTransaction(hex_to_bytes32(tx_id_hash_hex)),
+                demo_caller,
+            )
+            assert demo_rcpt.status == 1
+            warn_events = gatekeeper.events.DemoTransactionWarned().process_receipt(
+                demo_rcpt, errors=DISCARD
+            )
+            assert len(warn_events) == 1
+            assert warn_events[0]["args"]["risk_score"] == score
+        else:
+            assert_reverts(
+                w3_client,
+                gatekeeper.functions.requestDemoTransaction(hex_to_bytes32(tx_id_hash_hex)),
+                demo_caller,
+                "AML: transaction blocked",
+            )
+
+    assert seen_tiers == {DECISION_ALLOW, DECISION_WARN, DECISION_BLOCK}
+
+    # 2. Verify 100% (5/5) T4-06 off-chain tampering detection on Anvil
+    mismatch_count = 0
+    for rec in tampered_rows:
+        tx_id_hash_hex = rec["txIdHash"]
+        assert tx_id_hash_hex == keccak_tx_id_hex(str(rec["txId"]))
+        registered_hash = rec.get("registered_onchain_featureHash", rec.get("original_featureHash"))
+        recalculated_hash = rec.get("recalculated_offchain_featureHash", rec.get("featureHash"))
+        assert registered_hash and recalculated_hash
+        assert recalculated_hash != registered_hash
+
+        score = int(rec["risk_score_uint8"])
+        rcpt = send_raw_tx(
+            w3_client,
+            gatekeeper.functions.submitAssessment(
+                hex_to_bytes32(tx_id_hash_hex),
+                hex_to_bytes32(registered_hash),
+                score,
+            ),
+            owner,
+        )
+        assert rcpt.status == 1
+        onchain_hash = "0x" + gatekeeper.functions.getAssessment(
+            hex_to_bytes32(tx_id_hash_hex)
+        ).call()[2].hex()
+        assert onchain_hash == registered_hash
+        assert recalculated_hash != onchain_hash
+        mismatch_count += 1
+
+    assert mismatch_count == len(tampered_rows)
+
+    # 3. Verify ape_bridge.py parses BF-33 174D file cleanly (6 clean, 11 total)
+    ape_bridge = _import_ape_bridge()
+    loaded_clean = ape_bridge.load_screening_records(bf33_path, include_tampered=False)
+    loaded_all = ape_bridge.load_screening_records(bf33_path, include_tampered=True)
+    assert len(loaded_clean) == len(clean_rows)
+    assert len(loaded_all) == len(rows)
+    tampered_preds = [p for p in loaded_all if p.is_tampered]
+    assert len(tampered_preds) == len(tampered_rows)
+    for tp in tampered_preds:
+        assert tp.registered_feature_hash is not None
+        assert tp.recalculated_feature_hash is not None
+        assert tp.recalculated_feature_hash != tp.registered_feature_hash
 
 
 # ---------------------------------------------------------------------------
