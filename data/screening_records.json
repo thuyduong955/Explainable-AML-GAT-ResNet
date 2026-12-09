@@ -1,167 +1,412 @@
-[
-  {
-    "txId": "5530458",
-    "txIdHash": "0x58779b9447a391f0c2672dc56c602641210a0f05aaa89dda6c306b045b942267",
-    "featureHash": "0xc917336934c185ed0b51f0e473c8104c09978f5e216aaaa1fcfd51bcec06e813",
-    "original_featureHash": "0xc917336934c185ed0b51f0e473c8104c09978f5e216aaaa1fcfd51bcec06e813",
-    "time_step": 36,
-    "pred_label": 0,
-    "risk_score_float": 18.35,
-    "risk_score_uint8": 18,
-    "decision": "ALLOW",
-    "decision_code": 0,
-    "is_tampered": false,
-    "tamper_test_case": null,
-    "tamper_note": null
+{
+  "project": "Explainable AML Compliance Gatekeeper",
+  "dataset": "Elliptic Bitcoin Dataset v1.0 (174-dimensional hybrid alignment)",
+  "audit_summary": {
+    "total_nodes_audited": 203769,
+    "feature_dimensions": 174,
+    "nan_inf_count": 0,
+    "random_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "temporal_leakage_check": "PASSED (StandardScaler & OOF fitted strictly on t <= 34)"
   },
-  {
-    "txId": "230460314",
-    "txIdHash": "0x847cc4d4668c4122fddaa44405845e1927a52dca1c1b4b8d07ee90af7073cdc8",
-    "featureHash": "0xe6f275805441beac56824539b3ffa8c954554fb7586f5f8b6cd633bc38adb83d",
-    "original_featureHash": "0xe6f275805441beac56824539b3ffa8c954554fb7586f5f8b6cd633bc38adb83d",
-    "time_step": 42,
-    "pred_label": 0,
-    "risk_score_float": 32.1,
-    "risk_score_uint8": 32,
-    "decision": "ALLOW",
-    "decision_code": 0,
-    "is_tampered": false,
-    "tamper_test_case": null,
-    "tamper_note": null
+  "calibration_thresholds": {
+    "ALLOW": "< 40",
+    "WARN": "40 .. 74",
+    "BLOCK": ">= 75"
   },
-  {
-    "txId": "232022460",
-    "txIdHash": "0xe470f559bf5d74560e9f714375dac8ef268c25ed31080500334117a1cbe08b10",
-    "featureHash": "0x2b4e73b9688993672135a95b13390b1dfc3a92972705079914c6198565051de8",
-    "original_featureHash": "0x2b4e73b9688993672135a95b13390b1dfc3a92972705079914c6198565051de8",
-    "time_step": 38,
-    "pred_label": 1,
-    "risk_score_float": 56.4,
-    "risk_score_uint8": 56,
-    "decision": "WARN",
-    "decision_code": 1,
-    "is_tampered": false,
-    "tamper_test_case": null,
-    "tamper_note": null
+  "test_case_T406_config": {
+    "description": "Off-chain feature tampering security check (Test Case T4-06)",
+    "tampered_records_count": 5,
+    "expected_result": "Hash mismatch between registered_onchain_featureHash and recalculated_offchain_featureHash triggers AML integrity alert"
   },
-  {
-    "txId": "230511892",
-    "txIdHash": "0x0efd568c7c2594fce9ec2c69ec21afde78c2e68ce3d1aa2861ff96e2b5209787",
-    "featureHash": "0x67fa8e3e334fb32b59d612f6160f138ded9ae03717c7cfa9e7b5f16184f9f110",
-    "original_featureHash": "0x67fa8e3e334fb32b59d612f6160f138ded9ae03717c7cfa9e7b5f16184f9f110",
-    "time_step": 45,
-    "pred_label": 1,
-    "risk_score_float": 68.75,
-    "risk_score_uint8": 69,
-    "decision": "WARN",
-    "decision_code": 1,
-    "is_tampered": false,
-    "tamper_test_case": null,
-    "tamper_note": null
-  },
-  {
-    "txId": "232438400",
-    "txIdHash": "0xdf4b9a58306634ee2c6ecc95c750a0cd8c30070289da4df163ea659ecf464437",
-    "featureHash": "0x3ad9b25c100cd3c6ada1c7e7e6a7a0246f81ee8f29968c85a9b766bcec42c02d",
-    "original_featureHash": "0x3ad9b25c100cd3c6ada1c7e7e6a7a0246f81ee8f29968c85a9b766bcec42c02d",
-    "time_step": 35,
-    "pred_label": 1,
-    "risk_score_float": 84.62,
-    "risk_score_uint8": 85,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "is_tampered": false,
-    "tamper_test_case": null,
-    "tamper_note": null
-  },
-  {
-    "txId": "232438401",
-    "txIdHash": "0xd1c962528558682ed6506eedb6b8229a6b2ba39b0faf5afdd3eea70a560155a8",
-    "featureHash": "0x78c50e4cabeb421348157014b6a46bf9d39b578ba1af2bb60b31cba2f234dbd7",
-    "original_featureHash": "0x78c50e4cabeb421348157014b6a46bf9d39b578ba1af2bb60b31cba2f234dbd7",
-    "time_step": 40,
-    "pred_label": 1,
-    "risk_score_float": 91.2,
-    "risk_score_uint8": 91,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "is_tampered": false,
-    "tamper_test_case": null,
-    "tamper_note": null
-  },
-  {
-    "txId": "5530458_tampered_1",
-    "txIdHash": "0x75c8a7c24866ae633ee804c0de12fc34c01169562fa6ca25e8c6cf5b96a94cbc",
-    "featureHash": "0xe50150a317bfa30b5ae6ea71b68b2a7238c645390174aeee83018ebe67fe4222",
-    "original_featureHash": "0xc917336934c185ed0b51f0e473c8104c09978f5e216aaaa1fcfd51bcec06e813",
-    "time_step": 36,
-    "pred_label": 1,
-    "risk_score_float": 85.0,
-    "risk_score_uint8": 85,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "is_tampered": true,
-    "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0xc9173369... != 0xe50150a3..."
-  },
-  {
-    "txId": "230460314_tampered_2",
-    "txIdHash": "0x1026354177048711b867c9cef16fdf419e4761f5c7e0a9588bf0f664c234703f",
-    "featureHash": "0xcc067a4a9a2c2eae927be2de9d944f0059f2af6213bfd6a4233a6238da3213c5",
-    "original_featureHash": "0xe6f275805441beac56824539b3ffa8c954554fb7586f5f8b6cd633bc38adb83d",
-    "time_step": 42,
-    "pred_label": 1,
-    "risk_score_float": 85.0,
-    "risk_score_uint8": 85,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "is_tampered": true,
-    "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0xe6f27580... != 0xcc067a4a..."
-  },
-  {
-    "txId": "232022460_tampered_3",
-    "txIdHash": "0x432625981e62bd097f333d64f2fc9141f2acb7a977684b1d8e8f0e9b00a90311",
-    "featureHash": "0x725d5b193bbaaa6b7797dd30da880433e13dfd86796414091a7332785a2f4fbc",
-    "original_featureHash": "0x2b4e73b9688993672135a95b13390b1dfc3a92972705079914c6198565051de8",
-    "time_step": 38,
-    "pred_label": 1,
-    "risk_score_float": 85.0,
-    "risk_score_uint8": 85,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "is_tampered": true,
-    "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0x2b4e73b9... != 0x725d5b19..."
-  },
-  {
-    "txId": "230511892_tampered_4",
-    "txIdHash": "0x8bc52346088ee22df1edaf57528d9997af851503d9db59f2773393963e9702ec",
-    "featureHash": "0x127e2abb6e6995f8730d6dcf98c3d170799a0d4df55d7e40d26c9b8d684092b0",
-    "original_featureHash": "0x67fa8e3e334fb32b59d612f6160f138ded9ae03717c7cfa9e7b5f16184f9f110",
-    "time_step": 45,
-    "pred_label": 1,
-    "risk_score_float": 85.0,
-    "risk_score_uint8": 85,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "is_tampered": true,
-    "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0x67fa8e3e... != 0x127e2abb..."
-  },
-  {
-    "txId": "232438400_tampered_5",
-    "txIdHash": "0x666b2fdcecc0f860abde0419ba38f8331a439750233be87efb604a501bf7cddc",
-    "featureHash": "0xe4f3400b6a8c0e6062fafa0840af582e4805b65bca9d9751a5317dc7d3d7e58e",
-    "original_featureHash": "0x3ad9b25c100cd3c6ada1c7e7e6a7a0246f81ee8f29968c85a9b766bcec42c02d",
-    "time_step": 35,
-    "pred_label": 1,
-    "risk_score_float": 85.0,
-    "risk_score_uint8": 85,
-    "decision": "BLOCK",
-    "decision_code": 2,
-    "is_tampered": true,
-    "tamper_test_case": "T4-06",
-    "tamper_note": "Thay đổi local_feat_1 (vec[0]) thêm +1e-4. Phát hiện lệch SHA-256 featureHash: 0x3ad9b25c... != 0xe4f3400b..."
-  }
-]
+  "screening_records": [
+    {
+      "record_idx": 1,
+      "node_idx": 136266,
+      "txId": "69354384",
+      "txIdHash": "0xa27753ec3f219f3c40f7d626f971922095587dde4efec86f015e6b9361c92bbd",
+      "time_step": 35,
+      "pred_label": 0,
+      "risk_score_float": 26.1,
+      "risk_score_uint8": 26,
+      "decision": 0,
+      "decision_label": "ALLOW",
+      "featureHash": "0x8c173bf9dd0238cefafceccc2e89c986379fae4736ff2dc355f11d36b29d8917",
+      "original_featureHash": "0x8c173bf9dd0238cefafceccc2e89c986379fae4736ff2dc355f11d36b29d8917",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": -0.03240000084042549
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": -0.029899999499320984
+        },
+        {
+          "name": "local_feat_53",
+          "phi": -0.026100000366568565
+        },
+        {
+          "name": "local_feat_55",
+          "phi": -0.02239999920129776
+        }
+      ],
+      "is_tampered": false
+    },
+    {
+      "record_idx": 2,
+      "node_idx": 136267,
+      "txId": "54775772",
+      "txIdHash": "0x91fc356bda5023ab332fd0f705240b7ffe9ef7c7009fc946a418d9e52b7c4841",
+      "time_step": 35,
+      "pred_label": 0,
+      "risk_score_float": 0.42,
+      "risk_score_uint8": 0,
+      "decision": 0,
+      "decision_label": "ALLOW",
+      "featureHash": "0xcdae85faf9759fb59c36278991848d0b508e212c8873c1b44a8a613c07788910",
+      "original_featureHash": "0xcdae85faf9759fb59c36278991848d0b508e212c8873c1b44a8a613c07788910",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": -0.040800001472234726
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": -0.040699999779462814
+        },
+        {
+          "name": "local_feat_59",
+          "phi": -0.03460000082850456
+        },
+        {
+          "name": "local_feat_65",
+          "phi": -0.03229999914765358
+        }
+      ],
+      "is_tampered": false
+    },
+    {
+      "record_idx": 3,
+      "node_idx": 136284,
+      "txId": "69393261",
+      "txIdHash": "0x5d9d6700bd8f7e844bb2a8885daf9e0a6e071d9d181d370a1274ec7b8ce808c3",
+      "time_step": 35,
+      "pred_label": 0,
+      "risk_score_float": 66.92,
+      "risk_score_uint8": 67,
+      "decision": 1,
+      "decision_label": "WARN",
+      "featureHash": "0x5e24a99b04ba422e55d872f9791a6fc0795a7c49f50d287a091973bc153c5fa7",
+      "original_featureHash": "0x5e24a99b04ba422e55d872f9791a6fc0795a7c49f50d287a091973bc153c5fa7",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": -0.04230000078678131
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": -0.0414000004529953
+        },
+        {
+          "name": "local_feat_59",
+          "phi": -0.037300001829862595
+        },
+        {
+          "name": "local_feat_65",
+          "phi": -0.033900000154972076
+        }
+      ],
+      "is_tampered": false
+    },
+    {
+      "record_idx": 4,
+      "node_idx": 136312,
+      "txId": "70023047",
+      "txIdHash": "0xfff4a90d34ad96e451d2c5db7c2cbf124cd7a29c59f55b39a96b8b0cdd6c926e",
+      "time_step": 35,
+      "pred_label": 1,
+      "risk_score_float": 50.76,
+      "risk_score_uint8": 51,
+      "decision": 1,
+      "decision_label": "WARN",
+      "featureHash": "0x6d82c3f4e3fd97ab4f195758966e7f5ce715c61598d2c96cdda6aa49b26e7b1b",
+      "original_featureHash": "0x6d82c3f4e3fd97ab4f195758966e7f5ce715c61598d2c96cdda6aa49b26e7b1b",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": 0.09480000287294388
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": 0.09309999644756317
+        },
+        {
+          "name": "local_feat_53",
+          "phi": 0.02850000001490116
+        },
+        {
+          "name": "local_feat_47",
+          "phi": 0.0210999995470047
+        }
+      ],
+      "is_tampered": false
+    },
+    {
+      "record_idx": 5,
+      "node_idx": 136265,
+      "txId": "54785412",
+      "txIdHash": "0x4d731a6a063f45224e29e39cf5507fab47ea5955d5d7e3de86829e5c280e5cf9",
+      "time_step": 35,
+      "pred_label": 0,
+      "risk_score_float": 85.43,
+      "risk_score_uint8": 85,
+      "decision": 2,
+      "decision_label": "BLOCK",
+      "featureHash": "0xa128fae2d8925c00d9aeff666ab6146001cfe7f5c41c21b853987aacb5e0a6cb",
+      "original_featureHash": "0xa128fae2d8925c00d9aeff666ab6146001cfe7f5c41c21b853987aacb5e0a6cb",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": 0.06700000166893005
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": 0.06679999828338623
+        },
+        {
+          "name": "local_feat_53",
+          "phi": 0.030899999663233757
+        },
+        {
+          "name": "local_feat_55",
+          "phi": 0.02410000003874302
+        }
+      ],
+      "is_tampered": false
+    },
+    {
+      "record_idx": 6,
+      "node_idx": 136279,
+      "txId": "70384401",
+      "txIdHash": "0x27c83f957d692cbb3ec9b9479a2ce5a6ad3714ce2c1374192b19d0dd43afc53c",
+      "time_step": 35,
+      "pred_label": 1,
+      "risk_score_float": 99.94,
+      "risk_score_uint8": 100,
+      "decision": 2,
+      "decision_label": "BLOCK",
+      "featureHash": "0x30b3990c59a21cc450b016f29efbadff5f09545bc5520286cf12f8be7661cbfd",
+      "original_featureHash": "0x30b3990c59a21cc450b016f29efbadff5f09545bc5520286cf12f8be7661cbfd",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": -0.04580000042915344
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": -0.04560000076889992
+        },
+        {
+          "name": "local_feat_41",
+          "phi": -0.02280000038444996
+        },
+        {
+          "name": "local_feat_47",
+          "phi": -0.022099999710917473
+        }
+      ],
+      "is_tampered": false
+    },
+    {
+      "record_idx": 7,
+      "node_idx": 136266,
+      "txId": "69354384_T406_1",
+      "txIdHash": "0xd36c480d91382f470053ef5b0e0c8b84667392a388ddb25c75ed01102ca48873",
+      "time_step": 35,
+      "pred_label": 0,
+      "risk_score_float": 26.1,
+      "risk_score_uint8": 26,
+      "decision": 0,
+      "decision_label": "ALLOW",
+      "featureHash": "0xdeba5b4edf5c4edc95831cd3c6e740d4423bae742599c855e5954526540e1c26",
+      "original_featureHash": "0x8c173bf9dd0238cefafceccc2e89c986379fae4736ff2dc355f11d36b29d8917",
+      "registered_onchain_featureHash": "0x8c173bf9dd0238cefafceccc2e89c986379fae4736ff2dc355f11d36b29d8917",
+      "recalculated_offchain_featureHash": "0xdeba5b4edf5c4edc95831cd3c6e740d4423bae742599c855e5954526540e1c26",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": -0.03240000084042549
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": -0.029899999499320984
+        },
+        {
+          "name": "local_feat_53",
+          "phi": -0.026100000366568565
+        },
+        {
+          "name": "local_feat_55",
+          "phi": -0.02239999920129776
+        }
+      ],
+      "is_tampered": true,
+      "tamper_test_case": "T4-06",
+      "tamper_description": "Off-chain feature tampering detection (local_feat_1 += 1e-4)"
+    },
+    {
+      "record_idx": 8,
+      "node_idx": 136267,
+      "txId": "54775772_T406_2",
+      "txIdHash": "0xbe6cbe805ae15f68664eed17fcac49326cf13915869a854a8df639e806b77b8e",
+      "time_step": 35,
+      "pred_label": 0,
+      "risk_score_float": 0.42,
+      "risk_score_uint8": 0,
+      "decision": 0,
+      "decision_label": "ALLOW",
+      "featureHash": "0x3626f0f85bbc44629c6922f57854a4088b2598eb3c95f5ac8fa83850118c70f6",
+      "original_featureHash": "0xcdae85faf9759fb59c36278991848d0b508e212c8873c1b44a8a613c07788910",
+      "registered_onchain_featureHash": "0xcdae85faf9759fb59c36278991848d0b508e212c8873c1b44a8a613c07788910",
+      "recalculated_offchain_featureHash": "0x3626f0f85bbc44629c6922f57854a4088b2598eb3c95f5ac8fa83850118c70f6",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": -0.040800001472234726
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": -0.040699999779462814
+        },
+        {
+          "name": "local_feat_59",
+          "phi": -0.03460000082850456
+        },
+        {
+          "name": "local_feat_65",
+          "phi": -0.03229999914765358
+        }
+      ],
+      "is_tampered": true,
+      "tamper_test_case": "T4-06",
+      "tamper_description": "Off-chain feature tampering detection (local_feat_1 += 1e-4)"
+    },
+    {
+      "record_idx": 9,
+      "node_idx": 136284,
+      "txId": "69393261_T406_3",
+      "txIdHash": "0x20bf44f9c51a44aec9d6319fb639682d4a740b5c0ceef90f3444cbbd214e5b46",
+      "time_step": 35,
+      "pred_label": 0,
+      "risk_score_float": 66.92,
+      "risk_score_uint8": 67,
+      "decision": 1,
+      "decision_label": "WARN",
+      "featureHash": "0x6a055f644c4288b725fe1f5632a08790bb677d740c945d6d6b59f4c1c8df9150",
+      "original_featureHash": "0x5e24a99b04ba422e55d872f9791a6fc0795a7c49f50d287a091973bc153c5fa7",
+      "registered_onchain_featureHash": "0x5e24a99b04ba422e55d872f9791a6fc0795a7c49f50d287a091973bc153c5fa7",
+      "recalculated_offchain_featureHash": "0x6a055f644c4288b725fe1f5632a08790bb677d740c945d6d6b59f4c1c8df9150",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": -0.04230000078678131
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": -0.0414000004529953
+        },
+        {
+          "name": "local_feat_59",
+          "phi": -0.037300001829862595
+        },
+        {
+          "name": "local_feat_65",
+          "phi": -0.033900000154972076
+        }
+      ],
+      "is_tampered": true,
+      "tamper_test_case": "T4-06",
+      "tamper_description": "Off-chain feature tampering detection (local_feat_1 += 1e-4)"
+    },
+    {
+      "record_idx": 10,
+      "node_idx": 136312,
+      "txId": "70023047_T406_4",
+      "txIdHash": "0xa29ecfc21c1a75a0dc8ed345a02e869060889f379187e116db95e2b50dc87971",
+      "time_step": 35,
+      "pred_label": 1,
+      "risk_score_float": 50.76,
+      "risk_score_uint8": 51,
+      "decision": 1,
+      "decision_label": "WARN",
+      "featureHash": "0x9ea1b09a5b2772c9f412b0c50a1318355258f3672a03ed48d81b2796e7e520a8",
+      "original_featureHash": "0x6d82c3f4e3fd97ab4f195758966e7f5ce715c61598d2c96cdda6aa49b26e7b1b",
+      "registered_onchain_featureHash": "0x6d82c3f4e3fd97ab4f195758966e7f5ce715c61598d2c96cdda6aa49b26e7b1b",
+      "recalculated_offchain_featureHash": "0x9ea1b09a5b2772c9f412b0c50a1318355258f3672a03ed48d81b2796e7e520a8",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": 0.09480000287294388
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": 0.09309999644756317
+        },
+        {
+          "name": "local_feat_53",
+          "phi": 0.02850000001490116
+        },
+        {
+          "name": "local_feat_47",
+          "phi": 0.0210999995470047
+        }
+      ],
+      "is_tampered": true,
+      "tamper_test_case": "T4-06",
+      "tamper_description": "Off-chain feature tampering detection (local_feat_1 += 1e-4)"
+    },
+    {
+      "record_idx": 11,
+      "node_idx": 136265,
+      "txId": "54785412_T406_5",
+      "txIdHash": "0xa9a9375de73e9e9f5eeff36f466d0359809f7cb2adcb88c8d46b84c0834527e8",
+      "time_step": 35,
+      "pred_label": 0,
+      "risk_score_float": 85.43,
+      "risk_score_uint8": 85,
+      "decision": 2,
+      "decision_label": "BLOCK",
+      "featureHash": "0x6e9517eaa8b9d98379b1bb7d5e596f38114d75daf936075b85ab2d7a99eb30d5",
+      "original_featureHash": "0xa128fae2d8925c00d9aeff666ab6146001cfe7f5c41c21b853987aacb5e0a6cb",
+      "registered_onchain_featureHash": "0xa128fae2d8925c00d9aeff666ab6146001cfe7f5c41c21b853987aacb5e0a6cb",
+      "recalculated_offchain_featureHash": "0x6e9517eaa8b9d98379b1bb7d5e596f38114d75daf936075b85ab2d7a99eb30d5",
+      "top_shap_features": [
+        {
+          "name": "gat_logit_margin_z",
+          "phi": 0.06700000166893005
+        },
+        {
+          "name": "gat_prob_illicit_pct",
+          "phi": 0.06679999828338623
+        },
+        {
+          "name": "local_feat_53",
+          "phi": 0.030899999663233757
+        },
+        {
+          "name": "local_feat_55",
+          "phi": 0.02410000003874302
+        }
+      ],
+      "is_tampered": true,
+      "tamper_test_case": "T4-06",
+      "tamper_description": "Off-chain feature tampering detection (local_feat_1 += 1e-4)"
+    }
+  ]
+}
