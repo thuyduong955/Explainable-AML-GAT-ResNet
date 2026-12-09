@@ -20,9 +20,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.ape_bridge import (  # noqa: E402
+    FEE_BUMP_MULTIPLIER,
+    ComplianceWeb3Client,
+)
 from scripts.benchmark_sepolia import (  # noqa: E402
     CSV_FIELDNAMES as SEPOLIA_CSV_FIELDS,
     _split_into_windows,
+    _to_repo_relative_posix,
     resolve_eth_usd_price,
     run_sepolia_benchmark,
 )
@@ -33,7 +38,10 @@ from scripts.benchmark_t501_anvil import (  # noqa: E402
     launch_ephemeral_anvil,
     run_t501_anvil_benchmark,
 )
-from scripts.deploy_sepolia import deploy_gatekeeper  # noqa: E402
+from scripts.deploy_sepolia import (  # noqa: E402
+    connect_web3_client,
+    deploy_gatekeeper,
+)
 
 BF33_REAL_PATH = REPO_ROOT / "data" / "bf33_screening_records.json"
 T406_FIXTURE_PATH = REPO_ROOT / "tests" / "fixtures" / "screening_records_t406.json"
@@ -263,3 +271,118 @@ def test_window_splitting_auto_scales_6_vs_30_records() -> None:
 
     chunks_30 = _split_into_windows(thirty, windows=0)  # type: ignore[arg-type]
     assert [len(c) for c in chunks_30] == [15, 15]
+
+
+def test_eip1559_fee_bump_monotonic_when_base_fee_drops_and_recovers_mined_tx() -> None:
+    """EIP-1559 fee bump stays >= ceil(old * 1.15) when baseFee drops and recovers already-mined tx."""
+    import math
+    from types import SimpleNamespace
+    from web3.exceptions import TimeExhausted, TransactionNotFound
+
+    # Scenario A: baseFee drops from 20 gwei to 10 gwei during the 60s wait ->
+    # replacement tx MUST still bump >= ceil(old * 1.15) so mempool never rejects as underpriced.
+    built_params: list[Dict[str, Any]] = []
+    sent_hashes = [b"\x11" * 32, b"\x22" * 32]
+    send_idx = {"i": 0}
+    base_fees = [20_000_000_000, 10_000_000_000]
+    block_idx = {"i": 0}
+    wait_calls = {"n": 0}
+
+    class _FakeFnCall:
+        def build_transaction(self, params: Dict[str, Any]) -> Dict[str, Any]:
+            built_params.append(dict(params))
+            return {
+                "to": "0x000000000000000000000000000000000000dEaD",
+                "value": 0,
+                "data": "0x",
+                "gas": params["gas"],
+                "maxFeePerGas": params["maxFeePerGas"],
+                "maxPriorityFeePerGas": params["maxPriorityFeePerGas"],
+                "nonce": params["nonce"],
+                "chainId": params["chainId"],
+                "type": 2,
+            }
+
+    class _FakeEth:
+        chain_id = 11155111
+
+        def get_block(self, _tag: str) -> Dict[str, int]:
+            idx = min(block_idx["i"], len(base_fees) - 1)
+            block_idx["i"] += 1
+            return {"baseFeePerGas": base_fees[idx]}
+
+        def send_raw_transaction(self, _raw: bytes) -> bytes:
+            h = sent_hashes[send_idx["i"]]
+            send_idx["i"] += 1
+            return h
+
+        def wait_for_transaction_receipt(self, tx_hash: bytes, timeout: float):
+            wait_calls["n"] += 1
+            if wait_calls["n"] == 1:
+                raise TimeExhausted("timed out at 60s")
+            return SimpleNamespace(status=1, transactionHash=tx_hash)
+
+        def get_transaction_receipt(self, _tx_hash: bytes):
+            raise TransactionNotFound("still pending")
+
+    fake_client = object.__new__(ComplianceWeb3Client)
+    fake_client.operator_address = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    fake_client._private_key = ANVIL_DEV_KEY_0
+    fake_client.pending_bump_after_seconds = 60.0
+    fake_client.receipt_timeout_seconds = 120.0
+    fake_client.w3 = SimpleNamespace(
+        eth=_FakeEth(),
+        to_wei=lambda val, unit: int(val * 1_000_000_000),
+    )
+
+    rcpt = fake_client._sign_and_send_with_receipt(_FakeFnCall(), nonce=7, gas_limit=120_000)
+    assert rcpt.transactionHash == sent_hashes[1]
+    assert len(built_params) == 2
+
+    orig_max_fee = built_params[0]["maxFeePerGas"]
+    orig_priority = built_params[0]["maxPriorityFeePerGas"]
+    bumped_max_fee = built_params[1]["maxFeePerGas"]
+    bumped_priority = built_params[1]["maxPriorityFeePerGas"]
+    assert bumped_max_fee >= math.ceil(orig_max_fee * FEE_BUMP_MULTIPLIER)
+    assert bumped_priority >= math.ceil(orig_priority * FEE_BUMP_MULTIPLIER)
+    assert bumped_max_fee >= bumped_priority
+
+    # Scenario B: original tx landed right at the 60s boundary -> return original receipt, no replacement sent
+    built_params.clear()
+    send_idx["i"] = 0
+    block_idx["i"] = 0
+    wait_calls["n"] = 0
+    fake_client.w3.eth.get_transaction_receipt = lambda tx_hash: SimpleNamespace(
+        status=1, transactionHash=tx_hash
+    )
+    rcpt_recovered = fake_client._sign_and_send_with_receipt(_FakeFnCall(), nonce=8, gas_limit=120_000)
+    assert rcpt_recovered.transactionHash == sent_hashes[0]
+    assert len(built_params) == 1
+
+
+def test_connect_web3_client_does_not_fallback_to_env_when_explicit_rpc_passed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Explicit --rpc-url must never silently fall back to SEPOLIA_FALLBACK_RPC_URL from env."""
+    attempted_urls: list[str] = []
+
+    def _fake_init(self, rpc_url=None, **_kwargs):
+        attempted_urls.append(str(rpc_url))
+        raise ConnectionError(f"cannot connect to {rpc_url}")
+
+    monkeypatch.setenv("SEPOLIA_FALLBACK_RPC_URL", "https://should-not-be-called.example")
+    monkeypatch.setattr(ComplianceWeb3Client, "__init__", _fake_init)
+
+    with pytest.raises(ConnectionError, match="127.0.0.1:19999"):
+        connect_web3_client(
+            rpc_url="http://127.0.0.1:19999",
+            private_key=ANVIL_DEV_KEY_0,
+        )
+    assert attempted_urls == ["http://127.0.0.1:19999"]
+
+
+def test_to_repo_relative_posix_strips_absolute_workspace_prefix() -> None:
+    """Summary JSON paths inside repo are normalized to relative POSIX paths."""
+    inside = REPO_ROOT / "results" / "sepolia_benchmark_results.csv"
+    assert _to_repo_relative_posix(inside) == "results/sepolia_benchmark_results.csv"
+

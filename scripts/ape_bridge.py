@@ -30,7 +30,7 @@ from eth_account import Account
 from eth_utils import keccak, to_checksum_address
 from web3 import Web3
 from web3.exceptions import ContractLogicError as Web3ContractLogicError
-from web3.exceptions import TimeExhausted, Web3RPCError
+from web3.exceptions import TimeExhausted, TransactionNotFound, Web3RPCError
 from web3.logs import DISCARD
 
 try:
@@ -699,6 +699,20 @@ def load_contract_artifact(
     return abi, bytecode
 
 
+def load_locked_abi(
+    abi_path: Union[str, Path] = DEFAULT_LOCKED_ABI_PATH,
+) -> List[Dict[str, Any]]:
+    """Load locked ABI list from abi/AMLComplianceGatekeeper.json (no Ape build needed)."""
+    path = Path(abi_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Locked ABI file not found at {path}")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    abi = payload.get("abi") if isinstance(payload, dict) else payload
+    if not isinstance(abi, list) or not abi:
+        raise ValueError(f"Locked ABI file at {path} does not contain a valid non-empty ABI list")
+    return abi
+
+
 class ComplianceWeb3Client:
     """
     Direct Web3.py v7 EIP-1559 client for AMLComplianceGatekeeper.vy over HTTP RPC
@@ -711,6 +725,7 @@ class ComplianceWeb3Client:
         private_key: Optional[str] = None,
         contract_address: Optional[str] = None,
         artifact_path: Union[str, Path] = DEFAULT_BUILD_ARTIFACT_PATH,
+        abi_path: Optional[Union[str, Path]] = None,
         env_path: Optional[Union[str, Path]] = None,
         max_attempts: int = DEFAULT_MAX_ATTEMPTS,
         retry_backoff_seconds: Sequence[float] = RETRY_BACKOFF_SECONDS,
@@ -746,7 +761,11 @@ class ComplianceWeb3Client:
         if not self.w3.is_connected():
             raise ConnectionError(f"Unable to connect to Web3 RPC at {resolved_rpc}")
 
-        self.abi, self.bytecode = load_contract_artifact(artifact_path)
+        if abi_path is not None:
+            self.abi = load_locked_abi(abi_path)
+            self.bytecode: Optional[str] = None
+        else:
+            self.abi, self.bytecode = load_contract_artifact(artifact_path)
         self.max_attempts = max(1, int(max_attempts))
         self.retry_backoff_seconds = tuple(retry_backoff_seconds)
         self.pending_bump_after_seconds = float(pending_bump_after_seconds)
@@ -774,6 +793,11 @@ class ComplianceWeb3Client:
         t_warn: Optional[int] = None,
         t_block: Optional[int] = None,
     ) -> Tuple[Any, Any, float]:
+        if not self.bytecode:
+            raise RuntimeError(
+                "Deployment bytecode is unavailable (client initialized with abi_path only). "
+                "Compile with `ape compile` and initialize without abi_path to deploy."
+            )
         default_warn, default_block = load_calibration_thresholds()
         warn_val = default_warn if t_warn is None else int(t_warn)
         block_val = default_block if t_block is None else int(t_block)
@@ -820,6 +844,12 @@ class ComplianceWeb3Client:
             max_fee = max_priority
         return max_fee, max_priority
 
+    def _try_get_receipt(self, tx_hash: Any) -> Optional[Any]:
+        try:
+            return self.w3.eth.get_transaction_receipt(tx_hash)
+        except TransactionNotFound:
+            return None
+
     def _sign_and_send_with_receipt(self, fn_call, nonce: int, gas_limit: int) -> Any:
         max_fee, max_priority = self._compute_eip1559_fees(multiplier=1.0)
         tx_params = {
@@ -839,11 +869,29 @@ class ComplianceWeb3Client:
         try:
             return self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=first_wait)
         except TimeExhausted:
+            # Check whether the original tx was mined right at the wait boundary
+            mined_receipt = self._try_get_receipt(tx_hash)
+            if mined_receipt is not None:
+                return mined_receipt
+
             remaining = self.receipt_timeout_seconds - first_wait
             if remaining <= 0:
                 raise
-            bumped_max_fee, bumped_priority = self._compute_eip1559_fees(
+
+            # EIP-1559 replacement rule: both maxPriorityFeePerGas and maxFeePerGas must be
+            # monotonically bumped by at least FEE_BUMP_MULTIPLIER (+15%) over the previous tx
+            # regardless of whether baseFeePerGas dipped in newer blocks.
+            recomputed_max_fee, recomputed_priority = self._compute_eip1559_fees(
                 multiplier=FEE_BUMP_MULTIPLIER
+            )
+            bumped_priority = max(
+                recomputed_priority,
+                int(math.ceil(max_priority * FEE_BUMP_MULTIPLIER)),
+            )
+            bumped_max_fee = max(
+                recomputed_max_fee,
+                int(math.ceil(max_fee * FEE_BUMP_MULTIPLIER)),
+                bumped_priority,
             )
             bumped_tx = fn_call.build_transaction(
                 {
@@ -857,8 +905,38 @@ class ComplianceWeb3Client:
                 }
             )
             bumped_signed = Account.sign_transaction(bumped_tx, self._private_key)
-            bumped_hash = self.w3.eth.send_raw_transaction(bumped_signed.raw_transaction)
+            try:
+                bumped_hash = self.w3.eth.send_raw_transaction(bumped_signed.raw_transaction)
+            except Web3RPCError:
+                # If original tx landed while building/signing replacement ("nonce too low"),
+                # recover its receipt instead of failing spuriously.
+                mined_receipt = self._try_get_receipt(tx_hash)
+                if mined_receipt is not None:
+                    return mined_receipt
+                raise
             return self.w3.eth.wait_for_transaction_receipt(bumped_hash, timeout=remaining)
+
+    def send_explicit_gas_tx(self, fn_call, gas_limit: int) -> Any:
+        """Send a transaction with an explicit gas limit (e.g. intentional BLOCK revert)
+        using the same transient-RPC retry loop, returning receipts regardless of status."""
+        last_exc: Optional[Exception] = None
+        for attempt in range(self.max_attempts):
+            try:
+                nonce = int(self.w3.eth.get_transaction_count(self.operator_address, "pending"))
+                return self._sign_and_send_with_receipt(fn_call, nonce=nonce, gas_limit=int(gas_limit))
+            except (Web3RPCError, ConnectionError, TimeoutError, TimeExhausted, OSError) as exc:
+                last_exc = exc
+
+            if attempt < self.max_attempts - 1:
+                delay = (
+                    self.retry_backoff_seconds[attempt]
+                    if attempt < len(self.retry_backoff_seconds)
+                    else self.retry_backoff_seconds[-1]
+                )
+                time.sleep(delay)
+
+        assert last_exc is not None
+        raise last_exc
 
     def _send_contract_tx(self, fn_call) -> Any:
         last_exc: Optional[Exception] = None

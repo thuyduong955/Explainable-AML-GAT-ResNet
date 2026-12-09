@@ -11,7 +11,7 @@ Thư mục này lưu file ABI đã khóa phiên bản của Smart Contract Vyper
   - **Trình biên dịch:** `vyper 0.4.3`
   - **Phiên bản khóa:** `v2-bf35-174d` (khớp `data/calibration_config.json["smart_contract"]`: `T_warn = 40`, `T_block = 75`, `0 = ALLOW`, `1 = WARN`, `2 = BLOCK`)
   - **`source_sha256`:** `0x05231af7e0c4cb1642f29de898729af7816178e3d8cfebd17da771d7f3a507d6`
-  - **Nội dung `abi`:** 21 hàm (`__init__`, 5 write, 2 view, 8 state getters, 5 constant getters) và 6 events chuẩn.
+  - **Nội dung `abi`:** 1 constructor (`__init__`), 21 hàm (5 write, 2 view, 8 state getters, 6 constant getters) và 6 events chuẩn.
 
 ## Cách sử dụng với `Web3.py` (Dashboard / Integration)
 

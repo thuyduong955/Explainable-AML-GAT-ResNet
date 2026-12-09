@@ -44,6 +44,7 @@ from scripts.ape_bridge import (  # noqa: E402
     DECISION_LABELS,
     DECISION_WARN,
     DEFAULT_BUILD_ARTIFACT_PATH,
+    DEFAULT_LOCKED_ABI_PATH,
     AIRiskPrediction,
     ComplianceWeb3Client,
     _bytes32_to_hex,
@@ -66,8 +67,8 @@ BLOCK_REVERT_GAS_LIMIT = 60_000
 H5_GAS_LIMIT = 130_000
 
 DEFAULT_INPUT_CANDIDATES = (
-    REPO_ROOT / "data" / "bf33_screening_records.json",
     REPO_ROOT / "data" / "screening_records.json",
+    REPO_ROOT / "data" / "bf33_screening_records.json",
 )
 DEFAULT_RESULTS_CSV = REPO_ROOT / "results" / "sepolia_benchmark_results.csv"
 DEFAULT_SUMMARY_JSON = REPO_ROOT / "results" / "sepolia_benchmark_summary.json"
@@ -230,6 +231,13 @@ def _etherscan_address_url(chain_id: int, address: str) -> str:
     return ""
 
 
+def _to_repo_relative_posix(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(REPO_ROOT.resolve())).replace("\\", "/")
+    except ValueError:
+        return str(path).replace("\\", "/")
+
+
 def run_sepolia_benchmark(
     input_path: Optional[Path] = None,
     deployment_path: Optional[Path] = DEFAULT_DEPLOYMENT_OUT,
@@ -244,6 +252,7 @@ def run_sepolia_benchmark(
     window_pause_sec: Optional[float] = None,
     allow_local_chain: bool = False,
     artifact_path: Path = DEFAULT_BUILD_ARTIFACT_PATH,
+    abi_path: Path = DEFAULT_LOCKED_ABI_PATH,
     env_file: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Execute BF-36 T5-01 & T5-02 benchmark against deployed AMLComplianceGatekeeper."""
@@ -281,6 +290,7 @@ def run_sepolia_benchmark(
         private_key=private_key,
         contract_address=resolved_contract_addr,
         artifact_path=artifact_path,
+        abi_path=abi_path,
         env_file=env_file,
     )
     assert client.contract is not None
@@ -303,48 +313,25 @@ def run_sepolia_benchmark(
     chunks = _split_into_windows(clean_records, windows=windows)
     rows: List[Dict[str, Any]] = []
 
-    # Include deploy transaction from deployments/sepolia.json as row 1 for complete T5-01/T5-02 table
+    out_csv = Path(out_csv)
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
+
+    # Only include deploy row if deployment_meta matches both active chain_id and contract_address
     deploy_gas: Optional[int] = None
     deploy_fee_eth: Optional[float] = None
     deploy_fee_usd: Optional[float] = None
     deploy_latency_sec: Optional[float] = None
-    if deployment_meta and deployment_meta.get("deploy_tx_hash"):
-        deploy_gas = int(deployment_meta["deploy_gas"])
-        deploy_fee_eth = float(deployment_meta["deploy_fee_eth"])
-        deploy_fee_usd = round(deploy_fee_eth * eth_usd_rate, 6)
-        deploy_latency_sec = float(deployment_meta.get("deploy_latency_sec", 0.0))
-        deploy_tx_hash = str(deployment_meta["deploy_tx_hash"])
-        rows.append(
-            {
-                "window_index": 0,
-                "operation": "deploy",
-                "tx_id": "",
-                "tx_id_hash": "",
-                "risk_score": "",
-                "decision_label": "",
-                "status": 1,
-                "event_name": "OperatorUpdated+ThresholdsUpdated",
-                "revert_reason": "",
-                "tx_hash": deploy_tx_hash,
-                "etherscan_tx_url": _etherscan_tx_url(chain_id, deploy_tx_hash),
-                "block_number": int(deployment_meta["deploy_block_number"]),
-                "gas_used": deploy_gas,
-                "effective_gas_price_gwei": round(
-                    float(deployment_meta.get("effective_gas_price_gwei", 0.0)), 6
-                ),
-                "fee_eth": round(deploy_fee_eth, 12),
-                "fee_usd": deploy_fee_usd,
-                "eth_usd_rate": round(eth_usd_rate, 4),
-                "eth_usd_source": eth_usd_source,
-                "confirmation_latency_sec": round(deploy_latency_sec, 4),
-                "timestamp_utc": str(
-                    deployment_meta.get("deployed_at_utc", datetime.now(timezone.utc).isoformat())
-                ),
-            }
-        )
+    deploy_meta_matches = bool(
+        deployment_meta
+        and deployment_meta.get("deploy_tx_hash")
+        and int(deployment_meta.get("chain_id", -1)) == chain_id
+        and str(deployment_meta.get("contract_address", "")).lower()
+        == str(client.contract.address).lower()
+    )
 
     print(
         f"[INFO] Running BF-36 benchmark on {network_name} (chain_id={chain_id}) | "
+        f"input={_to_repo_relative_posix(resolved_input)} | "
         f"contract={client.contract.address} | clean_records={len(clean_records)} "
         f"(skipped tampered={tampered_skipped}) | windows={len(chunks)} | "
         f"ETH/USD={eth_usd_rate:.2f} ({eth_usd_source})"
@@ -354,184 +341,281 @@ def run_sepolia_benchmark(
     mined_txs = 0
     expected_outcome_txs = 0
 
-    for win_idx, batch in enumerate(chunks, start=1):
-        if win_idx > 1 and pause_sec > 0:
-            print(f"[INFO] Window pause: sleeping {pause_sec:.1f}s before window {win_idx}/{len(chunks)}...")
-            time.sleep(pause_sec)
-
-        for pred in batch:
-            tx_id_b32 = _hex_to_bytes32(pred.tx_id_hash)
-
-            # 1. submitAssessment(txIdHash, featureHash, riskScore)
-            attempted_txs += 1
-            t0 = time.perf_counter()
-            sub_rcpt = client.submit_assessment(
-                pred.tx_id_hash,
-                pred.feature_hash,
-                pred.risk_score,
-            )
-            sub_latency = time.perf_counter() - t0
-            mined_txs += 1
-
-            sub_events = client.contract.events.AssessmentRecorded().process_receipt(
-                sub_rcpt, errors=DISCARD
-            )
-            if len(sub_events) != 1:
-                raise AssertionError(
-                    f"Expected 1 AssessmentRecorded event for tx_id={pred.tx_id}, got {len(sub_events)}"
-                )
-
-            onchain_score, onchain_dec, onchain_fhash, _, exists = client.get_assessment(
-                pred.tx_id_hash
-            )
-            if not exists or onchain_score != pred.risk_score or onchain_fhash != pred.feature_hash:
-                raise AssertionError(
-                    f"On-chain state verification failed for tx_id={pred.tx_id}: "
-                    f"exists={exists}, score={onchain_score}, fhash={onchain_fhash}"
-                )
-            dec_label = DECISION_LABELS[onchain_dec]
-            if int(sub_rcpt.status) == 1:
-                expected_outcome_txs += 1
-
-            sub_gas = int(sub_rcpt.gasUsed)
-            sub_gas_price_wei = _extract_effective_gas_price_wei(client, sub_rcpt)
-            sub_gas_price_gwei = sub_gas_price_wei / 1e9
-            sub_fee_eth = (sub_gas * sub_gas_price_wei) / 1e18
-            sub_fee_usd = sub_fee_eth * eth_usd_rate
-            sub_tx_hash = _bytes32_to_hex(bytes(sub_rcpt.transactionHash))
-
-            rows.append(
-                {
-                    "window_index": win_idx,
-                    "operation": "submitAssessment",
-                    "tx_id": pred.tx_id,
-                    "tx_id_hash": pred.tx_id_hash,
-                    "risk_score": pred.risk_score,
-                    "decision_label": dec_label,
-                    "status": int(sub_rcpt.status),
-                    "event_name": "AssessmentRecorded",
-                    "revert_reason": "",
-                    "tx_hash": sub_tx_hash,
-                    "etherscan_tx_url": _etherscan_tx_url(chain_id, sub_tx_hash),
-                    "block_number": int(sub_rcpt.blockNumber),
-                    "gas_used": sub_gas,
-                    "effective_gas_price_gwei": round(sub_gas_price_gwei, 6),
-                    "fee_eth": round(sub_fee_eth, 12),
-                    "fee_usd": round(sub_fee_usd, 6),
-                    "eth_usd_rate": round(eth_usd_rate, 4),
-                    "eth_usd_source": eth_usd_source,
-                    "confirmation_latency_sec": round(sub_latency, 4),
-                    "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-                }
-            )
-            print(
-                f"  [W{win_idx}] submitAssessment tx_id={pred.tx_id} score={pred.risk_score} "
-                f"({dec_label}) gas={sub_gas} latency={sub_latency:.2f}s tx={sub_tx_hash[:12]}..."
-            )
-
-            # 2. requestDemoTransaction(txIdHash)
-            attempted_txs += 1
-            if onchain_dec in (DECISION_ALLOW, DECISION_WARN):
-                t0 = time.perf_counter()
-                demo_rcpt = client.request_demo_transaction(pred.tx_id_hash)
-                demo_latency = time.perf_counter() - t0
-                mined_txs += 1
-
-                if onchain_dec == DECISION_ALLOW:
-                    evts = client.contract.events.DemoTransactionExecuted().process_receipt(
-                        demo_rcpt, errors=DISCARD
-                    )
-                    if len(evts) != 1:
-                        raise AssertionError(
-                            f"Expected DemoTransactionExecuted event for ALLOW tx_id={pred.tx_id}"
-                        )
-                    demo_event_name = "DemoTransactionExecuted"
-                else:
-                    evts = client.contract.events.DemoTransactionWarned().process_receipt(
-                        demo_rcpt, errors=DISCARD
-                    )
-                    if len(evts) != 1:
-                        raise AssertionError(
-                            f"Expected DemoTransactionWarned event for WARN tx_id={pred.tx_id}"
-                        )
-                    demo_event_name = "DemoTransactionWarned"
-
-                demo_revert_reason = ""
-                if int(demo_rcpt.status) == 1:
-                    expected_outcome_txs += 1
-            else:
-                # BLOCK tier: confirm canonical revert via eth_call AND send real tx (gas=60,000, status=0)
-                demo_revert_reason = _verify_block_revert_via_eth_call(client, tx_id_b32)
-                demo_event_name = ""
-                block_fn = client.contract.functions.requestDemoTransaction(tx_id_b32)
-                nonce = int(client.w3.eth.get_transaction_count(client.operator_address, "pending"))
-                t0 = time.perf_counter()
-                demo_rcpt = client._sign_and_send_with_receipt(
-                    block_fn,
-                    nonce=nonce,
-                    gas_limit=BLOCK_REVERT_GAS_LIMIT,
-                )
-                demo_latency = time.perf_counter() - t0
-                mined_txs += 1
-
-                if int(demo_rcpt.status) != 0:
-                    raise AssertionError(
-                        f"Expected on-chain revert (status=0) for BLOCK tx_id={pred.tx_id}, "
-                        f"got status={demo_rcpt.status}"
-                    )
-                expected_outcome_txs += 1
-
-            demo_gas = int(demo_rcpt.gasUsed)
-            demo_gas_price_wei = _extract_effective_gas_price_wei(client, demo_rcpt)
-            demo_gas_price_gwei = demo_gas_price_wei / 1e9
-            demo_fee_eth = (demo_gas * demo_gas_price_wei) / 1e18
-            demo_fee_usd = demo_fee_eth * eth_usd_rate
-            demo_tx_hash = _bytes32_to_hex(bytes(demo_rcpt.transactionHash))
-
-            rows.append(
-                {
-                    "window_index": win_idx,
-                    "operation": "requestDemoTransaction",
-                    "tx_id": pred.tx_id,
-                    "tx_id_hash": pred.tx_id_hash,
-                    "risk_score": pred.risk_score,
-                    "decision_label": dec_label,
-                    "status": int(demo_rcpt.status),
-                    "event_name": demo_event_name,
-                    "revert_reason": demo_revert_reason,
-                    "tx_hash": demo_tx_hash,
-                    "etherscan_tx_url": _etherscan_tx_url(chain_id, demo_tx_hash),
-                    "block_number": int(demo_rcpt.blockNumber),
-                    "gas_used": demo_gas,
-                    "effective_gas_price_gwei": round(demo_gas_price_gwei, 6),
-                    "fee_eth": round(demo_fee_eth, 12),
-                    "fee_usd": round(demo_fee_usd, 6),
-                    "eth_usd_rate": round(eth_usd_rate, 4),
-                    "eth_usd_source": eth_usd_source,
-                    "confirmation_latency_sec": round(demo_latency, 4),
-                    "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-                }
-            )
-            print(
-                f"  [W{win_idx}] requestDemoTransaction tx_id={pred.tx_id} ({dec_label}) "
-                f"status={int(demo_rcpt.status)} gas={demo_gas} latency={demo_latency:.2f}s "
-                f"tx={demo_tx_hash[:12]}..."
-            )
-
-    out_csv = Path(out_csv)
-    out_csv.parent.mkdir(parents=True, exist_ok=True)
-    with out_csv.open("w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=CSV_FIELDNAMES)
+    with out_csv.open("w", encoding="utf-8", newline="") as csv_fh:
+        writer = csv.DictWriter(csv_fh, fieldnames=CSV_FIELDNAMES)
         writer.writeheader()
-        writer.writerows(rows)
+        csv_fh.flush()
 
-    submit_rows = [r for r in rows if r["operation"] == "submitAssessment"]
-    demo_rows = [r for r in rows if r["operation"] == "requestDemoTransaction"]
-    benchmark_tx_rows = [r for r in rows if r["operation"] != "deploy"]
+        def _append_row(row: Dict[str, Any]) -> None:
+            rows.append(row)
+            writer.writerow(row)
+            csv_fh.flush()
+
+        if deploy_meta_matches and deployment_meta is not None:
+            deploy_gas = int(deployment_meta["deploy_gas"])
+            deploy_fee_eth = float(deployment_meta["deploy_fee_eth"])
+            deploy_fee_usd = round(deploy_fee_eth * eth_usd_rate, 6)
+            deploy_latency_sec = float(deployment_meta.get("deploy_latency_sec", 0.0))
+            deploy_tx_hash = str(deployment_meta["deploy_tx_hash"])
+            _append_row(
+                {
+                    "window_index": 0,
+                    "operation": "deploy",
+                    "tx_id": "",
+                    "tx_id_hash": "",
+                    "risk_score": "",
+                    "decision_label": "",
+                    "status": 1,
+                    "event_name": "OperatorUpdated+ThresholdsUpdated",
+                    "revert_reason": "",
+                    "tx_hash": deploy_tx_hash,
+                    "etherscan_tx_url": _etherscan_tx_url(chain_id, deploy_tx_hash),
+                    "block_number": int(deployment_meta["deploy_block_number"]),
+                    "gas_used": deploy_gas,
+                    "effective_gas_price_gwei": round(
+                        float(deployment_meta.get("effective_gas_price_gwei", 0.0)), 6
+                    ),
+                    "fee_eth": round(deploy_fee_eth, 12),
+                    "fee_usd": deploy_fee_usd,
+                    "eth_usd_rate": round(eth_usd_rate, 4),
+                    "eth_usd_source": eth_usd_source,
+                    "confirmation_latency_sec": round(deploy_latency_sec, 4),
+                    "timestamp_utc": str(
+                        deployment_meta.get("deployed_at_utc", datetime.now(timezone.utc).isoformat())
+                    ),
+                }
+            )
+
+        for win_idx, batch in enumerate(chunks, start=1):
+            if win_idx > 1 and pause_sec > 0:
+                print(
+                    f"[INFO] Window pause: sleeping {pause_sec:.1f}s before window {win_idx}/{len(chunks)}..."
+                )
+                time.sleep(pause_sec)
+
+            for pred in batch:
+                tx_id_b32 = _hex_to_bytes32(pred.tx_id_hash)
+
+                # 1. submitAssessment(txIdHash, featureHash, riskScore)
+                attempted_txs += 1
+                t0 = time.perf_counter()
+                try:
+                    sub_rcpt = client.submit_assessment(
+                        pred.tx_id_hash,
+                        pred.feature_hash,
+                        pred.risk_score,
+                    )
+                    sub_latency = time.perf_counter() - t0
+                    mined_txs += 1
+
+                    sub_events = client.contract.events.AssessmentRecorded().process_receipt(
+                        sub_rcpt, errors=DISCARD
+                    )
+                    if len(sub_events) != 1:
+                        raise AssertionError(
+                            f"Expected 1 AssessmentRecorded event for tx_id={pred.tx_id}, got {len(sub_events)}"
+                        )
+
+                    onchain_score, onchain_dec, onchain_fhash, _, exists = client.get_assessment(
+                        pred.tx_id_hash
+                    )
+                    if not exists or onchain_score != pred.risk_score or onchain_fhash != pred.feature_hash:
+                        raise AssertionError(
+                            f"On-chain state verification failed for tx_id={pred.tx_id}: "
+                            f"exists={exists}, score={onchain_score}, fhash={onchain_fhash}"
+                        )
+                    dec_label = DECISION_LABELS[onchain_dec]
+                    if int(sub_rcpt.status) == 1:
+                        expected_outcome_txs += 1
+
+                    sub_gas = int(sub_rcpt.gasUsed)
+                    sub_gas_price_wei = _extract_effective_gas_price_wei(client, sub_rcpt)
+                    sub_gas_price_gwei = sub_gas_price_wei / 1e9
+                    sub_fee_eth = (sub_gas * sub_gas_price_wei) / 1e18
+                    sub_fee_usd = sub_fee_eth * eth_usd_rate
+                    sub_tx_hash = _bytes32_to_hex(bytes(sub_rcpt.transactionHash))
+
+                    _append_row(
+                        {
+                            "window_index": win_idx,
+                            "operation": "submitAssessment",
+                            "tx_id": pred.tx_id,
+                            "tx_id_hash": pred.tx_id_hash,
+                            "risk_score": pred.risk_score,
+                            "decision_label": dec_label,
+                            "status": int(sub_rcpt.status),
+                            "event_name": "AssessmentRecorded",
+                            "revert_reason": "",
+                            "tx_hash": sub_tx_hash,
+                            "etherscan_tx_url": _etherscan_tx_url(chain_id, sub_tx_hash),
+                            "block_number": int(sub_rcpt.blockNumber),
+                            "gas_used": sub_gas,
+                            "effective_gas_price_gwei": round(sub_gas_price_gwei, 6),
+                            "fee_eth": round(sub_fee_eth, 12),
+                            "fee_usd": round(sub_fee_usd, 6),
+                            "eth_usd_rate": round(eth_usd_rate, 4),
+                            "eth_usd_source": eth_usd_source,
+                            "confirmation_latency_sec": round(sub_latency, 4),
+                            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        }
+                    )
+                    print(
+                        f"  [W{win_idx}] submitAssessment tx_id={pred.tx_id} score={pred.risk_score} "
+                        f"({dec_label}) gas={sub_gas} latency={sub_latency:.2f}s tx={sub_tx_hash[:12]}..."
+                    )
+                except Exception as exc:
+                    sub_latency = time.perf_counter() - t0
+                    err_msg = f"ERROR: {_extract_revert_reason(exc)}"
+                    _append_row(
+                        {
+                            "window_index": win_idx,
+                            "operation": "submitAssessment",
+                            "tx_id": pred.tx_id,
+                            "tx_id_hash": pred.tx_id_hash,
+                            "risk_score": pred.risk_score,
+                            "decision_label": "",
+                            "status": -1,
+                            "event_name": "",
+                            "revert_reason": err_msg,
+                            "tx_hash": "",
+                            "etherscan_tx_url": "",
+                            "block_number": "",
+                            "gas_used": 0,
+                            "effective_gas_price_gwei": 0.0,
+                            "fee_eth": 0.0,
+                            "fee_usd": 0.0,
+                            "eth_usd_rate": round(eth_usd_rate, 4),
+                            "eth_usd_source": eth_usd_source,
+                            "confirmation_latency_sec": round(sub_latency, 4),
+                            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        }
+                    )
+                    print(f"  [W{win_idx}] submitAssessment FAILED tx_id={pred.tx_id}: {err_msg}")
+                    continue
+
+                # 2. requestDemoTransaction(txIdHash)
+                attempted_txs += 1
+                t0 = time.perf_counter()
+                try:
+                    if onchain_dec in (DECISION_ALLOW, DECISION_WARN):
+                        demo_rcpt = client.request_demo_transaction(pred.tx_id_hash)
+                        demo_latency = time.perf_counter() - t0
+                        mined_txs += 1
+
+                        if onchain_dec == DECISION_ALLOW:
+                            evts = client.contract.events.DemoTransactionExecuted().process_receipt(
+                                demo_rcpt, errors=DISCARD
+                            )
+                            if len(evts) != 1:
+                                raise AssertionError(
+                                    f"Expected DemoTransactionExecuted event for ALLOW tx_id={pred.tx_id}"
+                                )
+                            demo_event_name = "DemoTransactionExecuted"
+                        else:
+                            evts = client.contract.events.DemoTransactionWarned().process_receipt(
+                                demo_rcpt, errors=DISCARD
+                            )
+                            if len(evts) != 1:
+                                raise AssertionError(
+                                    f"Expected DemoTransactionWarned event for WARN tx_id={pred.tx_id}"
+                                )
+                            demo_event_name = "DemoTransactionWarned"
+
+                        demo_revert_reason = ""
+                        if int(demo_rcpt.status) == 1:
+                            expected_outcome_txs += 1
+                    else:
+                        # BLOCK tier: confirm canonical revert via eth_call AND send real tx (gas=60,000, status=0)
+                        demo_revert_reason = _verify_block_revert_via_eth_call(client, tx_id_b32)
+                        demo_event_name = ""
+                        block_fn = client.contract.functions.requestDemoTransaction(tx_id_b32)
+                        t0 = time.perf_counter()
+                        demo_rcpt = client.send_explicit_gas_tx(
+                            block_fn,
+                            gas_limit=BLOCK_REVERT_GAS_LIMIT,
+                        )
+                        demo_latency = time.perf_counter() - t0
+                        mined_txs += 1
+
+                        if int(demo_rcpt.status) != 0:
+                            raise AssertionError(
+                                f"Expected on-chain revert (status=0) for BLOCK tx_id={pred.tx_id}, "
+                                f"got status={demo_rcpt.status}"
+                            )
+                        expected_outcome_txs += 1
+
+                    demo_gas = int(demo_rcpt.gasUsed)
+                    demo_gas_price_wei = _extract_effective_gas_price_wei(client, demo_rcpt)
+                    demo_gas_price_gwei = demo_gas_price_wei / 1e9
+                    demo_fee_eth = (demo_gas * demo_gas_price_wei) / 1e18
+                    demo_fee_usd = demo_fee_eth * eth_usd_rate
+                    demo_tx_hash = _bytes32_to_hex(bytes(demo_rcpt.transactionHash))
+
+                    _append_row(
+                        {
+                            "window_index": win_idx,
+                            "operation": "requestDemoTransaction",
+                            "tx_id": pred.tx_id,
+                            "tx_id_hash": pred.tx_id_hash,
+                            "risk_score": pred.risk_score,
+                            "decision_label": dec_label,
+                            "status": int(demo_rcpt.status),
+                            "event_name": demo_event_name,
+                            "revert_reason": demo_revert_reason,
+                            "tx_hash": demo_tx_hash,
+                            "etherscan_tx_url": _etherscan_tx_url(chain_id, demo_tx_hash),
+                            "block_number": int(demo_rcpt.blockNumber),
+                            "gas_used": demo_gas,
+                            "effective_gas_price_gwei": round(demo_gas_price_gwei, 6),
+                            "fee_eth": round(demo_fee_eth, 12),
+                            "fee_usd": round(demo_fee_usd, 6),
+                            "eth_usd_rate": round(eth_usd_rate, 4),
+                            "eth_usd_source": eth_usd_source,
+                            "confirmation_latency_sec": round(demo_latency, 4),
+                            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        }
+                    )
+                    print(
+                        f"  [W{win_idx}] requestDemoTransaction tx_id={pred.tx_id} ({dec_label}) "
+                        f"status={int(demo_rcpt.status)} gas={demo_gas} latency={demo_latency:.2f}s "
+                        f"tx={demo_tx_hash[:12]}..."
+                    )
+                except Exception as exc:
+                    demo_latency = time.perf_counter() - t0
+                    err_msg = f"ERROR: {_extract_revert_reason(exc)}"
+                    _append_row(
+                        {
+                            "window_index": win_idx,
+                            "operation": "requestDemoTransaction",
+                            "tx_id": pred.tx_id,
+                            "tx_id_hash": pred.tx_id_hash,
+                            "risk_score": pred.risk_score,
+                            "decision_label": dec_label,
+                            "status": -1,
+                            "event_name": "",
+                            "revert_reason": err_msg,
+                            "tx_hash": "",
+                            "etherscan_tx_url": "",
+                            "block_number": "",
+                            "gas_used": 0,
+                            "effective_gas_price_gwei": 0.0,
+                            "fee_eth": 0.0,
+                            "fee_usd": 0.0,
+                            "eth_usd_rate": round(eth_usd_rate, 4),
+                            "eth_usd_source": eth_usd_source,
+                            "confirmation_latency_sec": round(demo_latency, 4),
+                            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        }
+                    )
+                    print(f"  [W{win_idx}] requestDemoTransaction FAILED tx_id={pred.tx_id}: {err_msg}")
+
+    submit_rows = [r for r in rows if r["operation"] == "submitAssessment" and int(r["status"]) >= 0]
+    demo_rows = [r for r in rows if r["operation"] == "requestDemoTransaction" and int(r["status"]) >= 0]
+    benchmark_tx_rows = [r for r in rows if r["operation"] != "deploy" and int(r["status"]) >= 0]
 
     record_gas_stats = _numeric_stats([int(r["gas_used"]) for r in submit_rows], digits=2)
     record_gas_stats["h5_limit"] = H5_GAS_LIMIT
-    record_gas_stats["h5_pass"] = record_gas_stats["mean"] <= H5_GAS_LIMIT
+    record_gas_stats["h5_pass"] = bool(submit_rows) and record_gas_stats["mean"] <= H5_GAS_LIMIT
 
     demo_gas_by_tier = {
         "ALLOW": _numeric_stats(
@@ -564,10 +648,8 @@ def run_sepolia_benchmark(
         round((expected_outcome_txs / attempted_txs) * 100.0, 2) if attempted_txs else 0.0
     )
 
-    try:
-        rel_input = str(resolved_input.resolve().relative_to(REPO_ROOT.resolve())).replace("\\", "/")
-    except ValueError:
-        rel_input = str(resolved_input).replace("\\", "/")
+    rel_input = _to_repo_relative_posix(resolved_input)
+    rel_out_csv = _to_repo_relative_posix(out_csv)
 
     summary: Dict[str, Any] = {
         "network": network_name,
@@ -600,7 +682,7 @@ def run_sepolia_benchmark(
         "total_gas_used": total_gas_used,
         "total_fee_eth": round(total_fee_eth, 12),
         "total_fee_usd": round(total_fee_usd, 6),
-        "results_csv": str(out_csv),
+        "results_csv": rel_out_csv,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
     }
 

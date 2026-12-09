@@ -85,6 +85,7 @@ def connect_web3_client(
     private_key: Optional[str] = None,
     contract_address: Optional[str] = None,
     artifact_path: Path = DEFAULT_BUILD_ARTIFACT_PATH,
+    abi_path: Optional[Path] = None,
     env_file: Optional[Path] = None,
 ) -> ComplianceWeb3Client:
     """Connect ComplianceWeb3Client trying primary RPC then optional fallback RPC."""
@@ -98,8 +99,11 @@ def connect_web3_client(
         or os.environ.get("SEPOLIA_RPC_URL", "")
         or os.environ.get("RPC_URL", "")
     ).strip()
+    # Only use SEPOLIA_FALLBACK_RPC_URL from env when caller did not override --rpc-url
     secondary_rpc = (
-        fallback_rpc_url or os.environ.get("SEPOLIA_FALLBACK_RPC_URL", "")
+        fallback_rpc_url
+        if fallback_rpc_url is not None
+        else ("" if rpc_url else os.environ.get("SEPOLIA_FALLBACK_RPC_URL", ""))
     ).strip()
     resolved_pk = (private_key or os.environ.get("OPERATOR_PRIVATE_KEY", "")).strip()
 
@@ -121,6 +125,7 @@ def connect_web3_client(
                 private_key=resolved_pk,
                 contract_address=contract_address,
                 artifact_path=artifact_path,
+                abi_path=abi_path,
                 env_path=env_file,
             )
         except ConnectionError as exc:

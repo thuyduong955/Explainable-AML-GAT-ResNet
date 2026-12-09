@@ -16,7 +16,7 @@ Outputs a per-transaction CSV to results/anvil_t501_gas_profile.csv (default).
 import argparse
 import csv
 import hashlib
-import math
+import shutil
 import socket
 import statistics
 import subprocess
@@ -83,13 +83,23 @@ def _wait_for_port(host: str, port: int, timeout_sec: float = 15.0) -> None:
     raise TimeoutError(f"Timed out waiting for Anvil RPC at {host}:{port}")
 
 
+def _resolve_anvil_binary() -> str:
+    found = shutil.which("anvil")
+    if found:
+        return found
+    venv_anvil = REPO_ROOT / ".venv" / "Scripts" / "anvil.exe"
+    if venv_anvil.is_file():
+        return str(venv_anvil)
+    return "anvil"
+
+
 @contextmanager
 def launch_ephemeral_anvil() -> Iterator[str]:
     """Start an isolated local Foundry Anvil node and tear it down cleanly."""
     port = _find_free_port()
     rpc_url = f"http://127.0.0.1:{port}"
     proc = subprocess.Popen(
-        ["anvil", "--host", "127.0.0.1", "--port", str(port), "--silent"],
+        [_resolve_anvil_binary(), "--host", "127.0.0.1", "--port", str(port), "--silent"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
@@ -296,12 +306,7 @@ def run_t501_anvil_benchmark(
         revert_reason = _verify_block_revert_via_eth_call(client, block_tx_b32)
         block_fn = contract.functions.requestDemoTransaction(block_tx_b32)
         for idx in range(1, calls_per_group + 1):
-            nonce = int(client.w3.eth.get_transaction_count(client.operator_address, "pending"))
-            rcpt = client._sign_and_send_with_receipt(
-                block_fn,
-                nonce=nonce,
-                gas_limit=BLOCK_REVERT_GAS_LIMIT,
-            )
+            rcpt = client.send_explicit_gas_tx(block_fn, gas_limit=BLOCK_REVERT_GAS_LIMIT)
             if int(rcpt.status) != 0:
                 raise AssertionError(
                     f"Expected BLOCK requestDemoTransaction to revert on-chain (status=0), got {rcpt.status}"
