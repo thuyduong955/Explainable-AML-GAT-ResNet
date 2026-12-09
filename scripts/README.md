@@ -85,3 +85,38 @@ with networks.parse_network_choice("ethereum:local:test"):
     results = submit_batch_predictions(predictions, contract=contract, sender=signer)
     demo_outcomes = [execute_demo_transaction(contract, r.tx_id_hash, sender=signer) for r in results]
 ```
+
+---
+
+## Công cụ Triển khai & Benchmark On-chain (`BF-36`: T5-01 Anvil & T5-01/T5-02 Sepolia)
+
+| Script | Mục đích | Output mặc định |
+| :--- | :--- | :--- |
+| [`benchmark_t501_anvil.py`](./benchmark_t501_anvil.py) | Đo gas **T5-01** trên Anvil cục bộ cho `deploy` + 6 đường chạy × 10 lần gọi (`61` dòng, kiểm chứng H5 `<= 130,000 gas`) | [`results/anvil_t501_gas_profile.csv`](../results/anvil_t501_gas_profile.csv) |
+| [`deploy_sepolia.py`](./deploy_sepolia.py) | Deploy `AMLComplianceGatekeeper.vy` (`T_warn=40, T_block=75`) lên Ethereum Sepolia (khóa `chain_id=11155111`, kiểm tra `source_sha256` của ABI khóa) | `deployments/sepolia.json` |
+| [`benchmark_sepolia.py`](./benchmark_sepolia.py) | Chạy **T5-01 & T5-02** trên Sepolia từ `data/bf33_screening_records.json` (tự lọc bỏ `is_tampered`, gửi tx thật `status=0` cho nhánh `BLOCK` với gas limit `60,000`, tự lấy giá spot ETH/USD từ CoinGecko hoặc `--eth-usd-price`) | `results/sepolia_benchmark_results.csv`, `results/sepolia_benchmark_summary.json` |
+
+### 1. Chạy T5-01 trên Anvil cục bộ (Không cần `.env`)
+
+```powershell
+python scripts/benchmark_t501_anvil.py --out results/anvil_t501_gas_profile.csv
+pytest tests/test_bf36_benchmark_scripts.py -v -s
+```
+
+### 2. Triển khai & Benchmark thật trên Ethereum Sepolia Testnet
+
+1. Sao chép [`.env.example`](../.env.example) thành `.env` (`.env` đã nằm trong `.gitignore`, **tuyệt đối không commit**):
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+   Điền `SEPOLIA_RPC_URL` (Alchemy / Infura) và `OPERATOR_PRIVATE_KEY` (ví test có `>= 0.05 SepoliaETH` cho 6 mẫu hoặc `>= 0.25 SepoliaETH` cho 30 mẫu).
+2. Deploy contract và lưu metadata công khai vào `deployments/sepolia.json`:
+   ```powershell
+   python scripts/deploy_sepolia.py --out deployments/sepolia.json
+   ```
+3. Chạy benchmark `T5-01` & `T5-02` trên dữ liệu 174D (`data/bf33_screening_records.json`):
+   ```powershell
+   python scripts/benchmark_sepolia.py --input data/bf33_screening_records.json --deployment deployments/sepolia.json --out results/sepolia_benchmark_results.csv --summary-out results/sepolia_benchmark_summary.json
+   ```
+   *(Nếu máy không truy cập được CoinGecko API, truyền tường minh `--eth-usd-price <GIA_ETH_USD>`; script sẽ không tự bịa tỷ giá).*
+

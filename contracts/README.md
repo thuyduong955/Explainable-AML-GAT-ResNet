@@ -150,6 +150,16 @@ pytest tests/test_compliance_gatekeeper.py -v -s --hypothesis-show-statistics
 
 Chi tiết từng test case xem tại [`tests/bf35_test_report.md`](../tests/bf35_test_report.md).
 
+### Bước 6: Đo Gas T5-01 trên Anvil & Triển khai Sepolia (`BF-36`)
+
+- Chạy đo gas **T5-01** đầy đủ 6 đường chạy × 10 lần gọi (`deploy` + `60` calls) trên Anvil cục bộ:
+  ```powershell
+  python scripts/benchmark_t501_anvil.py --out results/anvil_t501_gas_profile.csv
+  pytest tests/test_bf36_benchmark_scripts.py -v -s
+  ```
+  - Kết quả thực đo chuẩn trên Anvil `1.9.0` ([`results/anvil_t501_gas_profile.csv`](../results/anvil_t501_gas_profile.csv)): `deploy = 858,498 gas`, `submitAssessment mean = 103,765.10 gas` (`<= 130,000` H5 **PASS**), `ALLOW = 25,824`, `WARN = 26,128`, `BLOCK revert = 24,190`, `setThresholds = 35,994`, `setOperator mean = 47,863.80`.
+- Để deploy thật lên **Ethereum Sepolia** và chạy benchmark **T5-01/T5-02**, tạo `.env` từ [`.env.example`](../.env.example) rồi chạy [`scripts/deploy_sepolia.py`](../scripts/deploy_sepolia.py) và [`scripts/benchmark_sepolia.py`](../scripts/benchmark_sepolia.py) theo hướng dẫn chi tiết tại [`scripts/README.md`](../scripts/README.md).
+
 ---
 
 ## 3. Lưu ý & Xử lý lỗi thường gặp (Troubleshooting)
