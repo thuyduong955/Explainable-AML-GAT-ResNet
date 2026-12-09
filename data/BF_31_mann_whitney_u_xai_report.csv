@@ -1,2 +1,0 @@
-hypothesis,n_illicit_edges,n_licit_edges,mean_attention_illicit,mean_attention_licit,mann_whitney_u_statistic,p_value,p_value_formatted,rank_biserial_effect_size,significance_threshold,hypothesis_h4_supported
-H4: Illicit Edges receive significantly higher GAT attention weights than Licit Edges,500,2000,0.5012,0.081,999997.0,3.910159511022509e-263,p < 0.0001,1.0,p < 0.01,True
