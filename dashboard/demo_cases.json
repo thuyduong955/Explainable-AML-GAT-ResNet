@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "source": "fixture",
+  "model_version": "demo-fixture-v1",
+  "cases": [
+    {
+      "tx_id": 900001,
+      "node_idx": 100,
+      "predicted_label": "Licit",
+      "prob_illicit": 0.12,
+      "explanation": {
+        "method": "SHAP (minh họa)",
+        "top_features": [
+          {"name": "f12", "value": -0.24},
+          {"name": "f31", "value": 0.06},
+          {"name": "f6", "value": -0.03}
+        ]
+      }
+    },
+    {
+      "tx_id": 900002,
+      "node_idx": 200,
+      "predicted_label": "Illicit",
+      "prob_illicit": 0.55,
+      "explanation": {
+        "method": "SHAP (minh họa)",
+        "top_features": [
+          {"name": "f19", "value": 0.18},
+          {"name": "f31", "value": -0.12},
+          {"name": "f7", "value": 0.07}
+        ]
+      }
+    },
+    {
+      "tx_id": 900003,
+      "node_idx": 300,
+      "predicted_label": "Illicit",
+      "prob_illicit": 0.91,
+      "explanation": {
+        "method": "SHAP (minh họa)",
+        "top_features": [
+          {"name": "f24", "value": 0.39},
+          {"name": "f11", "value": 0.22},
+          {"name": "f32", "value": -0.05}
+        ],
+        "attention_edges": [
+          {"source_node_idx": 298, "target_node_idx": 300, "weight": 0.76},
+          {"source_node_idx": 299, "target_node_idx": 300, "weight": 0.24}
+        ]
+      }
+    }
+  ]
+}

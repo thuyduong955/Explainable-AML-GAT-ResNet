@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "source": "model_export",
+  "model_version": "GAT-ResNet seed 0 (115e5bed)",
+  "cases": [
+    {
+      "tx_id": 880701,
+      "node_idx": 157749,
+      "time_step": 40,
+      "predicted_label": "Illicit",
+      "prob_illicit": 1,
+      "topology": {
+        "in_degree": 1,
+        "out_degree": 0,
+        "in_out_ratio": 1000000,
+        "pagerank": 0.00011588432,
+        "clustering": 0
+      },
+      "explanation": {
+        "method": "Integrated Gradients",
+        "top_features": [
+          {"name": "f54", "value": 2.788228750228882},
+          {"name": "f15", "value": 2.2257018089294434},
+          {"name": "f146", "value": -1.6893246173858643},
+          {"name": "f10", "value": 1.502763032913208},
+          {"name": "f102", "value": -1.4779454469680786},
+          {"name": "f3", "value": 1.349090337753296},
+          {"name": "f53", "value": 1.2081425189971924},
+          {"name": "f104", "value": -1.1512949466705322},
+          {"name": "f56", "value": 1.12937593460083},
+          {"name": "f140", "value": 1.1233640909194946}
+        ],
+        "attention_scope": "BF-25 · Layer 3, head 0 · Cạnh chạm node đang xét, bỏ self-loop",
+        "attention_edges": [
+          {"source_node_idx": 157398, "target_node_idx": 157749, "weight": 0.45833427},
+          {"source_node_idx": 157749, "target_node_idx": 157398, "weight": 0.10005355}
+        ]
+      }
+    },
+    {
+      "tx_id": 12661090,
+      "node_idx": 161972,
+      "time_step": 41,
+      "predicted_label": "Illicit",
+      "prob_illicit": 1,
+      "topology": {
+        "in_degree": 1,
+        "out_degree": 1,
+        "in_out_ratio": 0.999999,
+        "pagerank": 0.00013654401,
+        "clustering": 0
+      },
+      "explanation": {
+        "method": "Integrated Gradients",
+        "top_features": [
+          {"name": "f54", "value": 2.316365957260132},
+          {"name": "f3", "value": 2.0606794357299805},
+          {"name": "f15", "value": 1.869372844696045},
+          {"name": "f10", "value": 1.4052565097808838},
+          {"name": "f102", "value": -1.439471960067749},
+          {"name": "f137", "value": 0.8905121088027954},
+          {"name": "f140", "value": 1.0536317825317383},
+          {"name": "f53", "value": 1.0537495613098145},
+          {"name": "f8", "value": 1.000646710395813},
+          {"name": "f104", "value": -0.9374243021011353}
+        ],
+        "attention_scope": "BF-25 · Layer 3, head 0 · Cạnh chạm node đang xét, bỏ self-loop",
+        "attention_edges": [
+          {"source_node_idx": 161739, "target_node_idx": 161972, "weight": 0.2999161},
+          {"source_node_idx": 161971, "target_node_idx": 161972, "weight": 0.2757342},
+          {"source_node_idx": 161972, "target_node_idx": 161739, "weight": 0.15935296},
+          {"source_node_idx": 161972, "target_node_idx": 161971, "weight": 0.2663222}
+        ]
+      }
+    }
+  ]
+}
