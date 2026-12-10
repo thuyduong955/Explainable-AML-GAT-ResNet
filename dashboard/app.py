@@ -1,15 +1,10 @@
-import logging
 import os
 from pathlib import Path
 
 import streamlit as st
 from graphviz import Digraph
 
-from dashboard import chain
 from dashboard.artifacts import BF25_PATH, FIXTURE_PATH, DemoCase, load_demo_batch
-
-
-logger = logging.getLogger(__name__)
 
 
 def render_explanation(case: DemoCase) -> None:
@@ -66,48 +61,10 @@ def render_prediction(case: DemoCase, model_version: str) -> None:
             ])
 
 
-def render_onchain(case: DemoCase, model_version: str, case_key: tuple) -> None:
-    st.subheader("Trạng thái on-chain")
-    st.caption(f"Ape · {chain.LOCAL_NETWORK}")
-    if not chain.bridge_available():
-        st.info("Để ghi lên blockchain, chạy từ nhánh đã tích hợp cầu nối BF-26 từ main.")
-        return
-
-    submissions = st.session_state.setdefault("chain_submissions", {})
-    if case_key not in submissions and st.button("Ghi lên blockchain", key="write_chain"):
-        try:
-            with st.spinner("Đang gửi và xác minh giao dịch…"):
-                result = chain.submit_to_local_chain(
-                    case, model_version, st.session_state.get("contract_address")
-                )
-                if not (result.event_verified and result.state_verified):
-                    raise RuntimeError("Cầu nối chưa xác minh event và assessment.")
-            submissions[case_key] = result
-            st.session_state["contract_address"] = result.contract_address
-        except Exception:
-            logger.exception("Unable to verify local chain submission for tx_id=%s", case.tx_id)
-            st.error("Không thể gửi hoặc xác minh giao dịch. Kiểm tra nhật ký trước khi gửi lại.")
-            return
-
-    result = submissions.get(case_key)
-    if result is None:
-        st.info("Chưa gửi giao dịch.")
-        return
-
-    st.success(f"Đã xác nhận: {result.decision_label}")
-    st.write(f"Điểm đã ghi: {result.risk_score}/100 · Block {result.block_number}")
-    st.write(f"Chain ID: {result.chain_id}")
-    st.caption(f"Thời điểm ghi nhận (UTC): {result.timestamp_utc}")
-    st.caption("Transaction hash")
-    st.code(result.tx_hash, language=None)
-    st.caption("Contract address")
-    st.code(result.contract_address, language=None)
-
-
 def main() -> None:
     st.set_page_config(page_title="AML Gatekeeper", layout="wide")
     st.title("AML Gatekeeper")
-    st.caption("Đánh giá rủi ro theo giao dịch Elliptic")
+    st.caption("Dự đoán rủi ro và giải thích theo giao dịch Elliptic")
 
     configured_path = os.environ.get("BF27_DEMO_PATH")
     if configured_path:
@@ -136,13 +93,11 @@ def main() -> None:
     if st.session_state.get("analyzed_case") != case_key:
         return
 
-    prediction_col, explanation_col, onchain_col = st.columns([1.2, 2, 1.4])
+    prediction_col, explanation_col = st.columns([1, 2])
     with prediction_col:
         render_prediction(case, batch.model_version)
     with explanation_col:
         render_explanation(case)
-    with onchain_col:
-        render_onchain(case, batch.model_version, case_key)
 
 
 if __name__ == "__main__":

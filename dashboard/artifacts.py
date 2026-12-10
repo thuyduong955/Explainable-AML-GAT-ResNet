@@ -27,10 +27,12 @@ class DemoCase:
     explanation: Explanation | None
     time_step: int | None = None
     topology: tuple[tuple[str, float], ...] = ()
+    exported_risk_score: int | None = None
 
     @property
     def risk_score(self) -> int:
-        # Match BF-26's probability-to-score conversion.
+        if self.exported_risk_score is not None:
+            return self.exported_risk_score
         return round(self.prob_illicit * 100)
 
 
@@ -144,6 +146,11 @@ def load_demo_batch(path: Path = FIXTURE_PATH) -> DemoBatch:
             if time_step is not None:
                 time_step = _uint256(time_step, "time_step")
             topology = _object(record.get("topology", {}), "topology")
+            risk_score = None
+            if "risk_score" in record:
+                risk_score = record["risk_score"]
+                if type(risk_score) is not int or not 0 <= risk_score <= 100:
+                    raise ValueError("risk_score phải là số nguyên từ 0 đến 100.")
             cases[tx_id] = DemoCase(
                 tx_id=tx_id,
                 node_idx=node_idx,
@@ -155,6 +162,7 @@ def load_demo_batch(path: Path = FIXTURE_PATH) -> DemoBatch:
                     (_nonempty_text(name, "topology key"), _finite_number(value, f"topology.{name}"))
                     for name, value in topology.items()
                 ),
+                exported_risk_score=risk_score,
             )
             node_indices.add(node_idx)
         except ValueError as exc:
