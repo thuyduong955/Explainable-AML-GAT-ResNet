@@ -1,0 +1,21 @@
+{
+  "network": "sepolia",
+  "chain_id": 11155111,
+  "contract_name": "AMLComplianceGatekeeper",
+  "contract_address": "0xD4f8366f7c71769F821D1D3e5ed98D3a2C5DE44D",
+  "deployer_address": "0xDC7E2f7E03A655fb21c331eF95b0512692f70dcb",
+  "etherscan_address_url": "https://sepolia.etherscan.io/address/0xD4f8366f7c71769F821D1D3e5ed98D3a2C5DE44D",
+  "deploy_tx_hash": "0xe8bc787f38ee0cd2d1c9ef247cb3ef5ff350e1eca5007e875c6b0f6617afbf2a",
+  "etherscan_tx_url": "https://sepolia.etherscan.io/tx/0xe8bc787f38ee0cd2d1c9ef247cb3ef5ff350e1eca5007e875c6b0f6617afbf2a",
+  "deploy_block_number": 12313329,
+  "deploy_gas": 5725136,
+  "effective_gas_price_wei": 1500003153,
+  "effective_gas_price_gwei": 1.500003,
+  "deploy_fee_eth": 0.008587722051,
+  "deploy_latency_sec": 20.0,
+  "t_warn": 40,
+  "t_block": 75,
+  "abi_path": "abi/AMLComplianceGatekeeper.json",
+  "source_sha256": "0x05231af7e0c4cb1642f29de898729af7816178e3d8cfebd17da771d7f3a507d6",
+  "deployed_at_utc": "2026-12-11T04:09:24+00:00"
+}

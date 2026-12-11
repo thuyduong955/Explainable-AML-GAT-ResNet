@@ -1,0 +1,105 @@
+{
+  "network": "sepolia",
+  "chain_id": 11155111,
+  "contract_address": "0xD4f8366f7c71769F821D1D3e5ed98D3a2C5DE44D",
+  "etherscan_address_url": "https://sepolia.etherscan.io/address/0xD4f8366f7c71769F821D1D3e5ed98D3a2C5DE44D",
+  "operator_address": "0xDC7E2f7E03A655fb21c331eF95b0512692f70dcb",
+  "input_file": "data/screening_records.json",
+  "clean_records_count": 6,
+  "tampered_records_skipped": 5,
+  "windows_used": 1,
+  "eth_usd_rate": 1475.28,
+  "eth_usd_source": "env_override",
+  "deploy_gas": 5725136,
+  "deploy_fee_eth": 0.008587722051,
+  "deploy_fee_usd": 12.669295,
+  "deploy_latency_sec": 20.0,
+  "record_gas": {
+    "count": 6,
+    "mean": 366801.67,
+    "std": 131971.2,
+    "median": 289518.5,
+    "p95": 554699.25,
+    "min": 270748.0,
+    "max": 576148.0,
+    "h5_limit": 130000,
+    "h5_pass": false
+  },
+  "demo_gas": {
+    "ALLOW": {
+      "count": 2,
+      "mean": 19818.0,
+      "std": 8.49,
+      "median": 19818.0,
+      "p95": 19823.4,
+      "min": 19812.0,
+      "max": 19824.0
+    },
+    "WARN": {
+      "count": 2,
+      "mean": 20122.0,
+      "std": 8.49,
+      "median": 20122.0,
+      "p95": 20127.4,
+      "min": 20116.0,
+      "max": 20128.0
+    },
+    "BLOCK_revert": {
+      "count": 2,
+      "mean": 18190.0,
+      "std": 0.0,
+      "median": 18190.0,
+      "p95": 18190.0,
+      "min": 18190.0,
+      "max": 18190.0
+    },
+    "overall": {
+      "count": 6,
+      "mean": 19376.67,
+      "std": 929.2,
+      "median": 19818.0,
+      "p95": 20125.0,
+      "min": 18190.0,
+      "max": 20128.0
+    }
+  },
+  "confirmation_latency_sec": {
+    "overall": {
+      "count": 12,
+      "mean": 11.3983,
+      "std": 2.1442,
+      "median": 11.3025,
+      "p95": 14.4139,
+      "min": 6.4801,
+      "max": 15.3607
+    },
+    "submitAssessment": {
+      "count": 6,
+      "mean": 11.2926,
+      "std": 2.5143,
+      "median": 11.8907,
+      "p95": 13.4171,
+      "min": 6.4801,
+      "max": 13.6392
+    },
+    "requestDemoTransaction": {
+      "count": 6,
+      "mean": 11.504,
+      "std": 1.9407,
+      "median": 10.7497,
+      "p95": 14.3958,
+      "min": 10.22,
+      "max": 15.3607
+    }
+  },
+  "attempted_benchmark_txs": 12,
+  "mined_benchmark_txs": 12,
+  "inclusion_rate_pct": 100.0,
+  "expected_outcome_rate_pct": 100.0,
+  "total_rows_in_csv": 13,
+  "total_gas_used": 8042206,
+  "total_fee_eth": 0.012063330279,
+  "total_fee_usd": 17.79679,
+  "results_csv": "results/sepolia_benchmark_results.csv",
+  "timestamp_utc": "2026-12-11T04:13:13.076806+00:00"
+}

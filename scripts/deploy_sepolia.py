@@ -15,11 +15,13 @@ import hashlib
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence, Tuple
 
 from dotenv import load_dotenv
+from web3.exceptions import BadFunctionCallOutput
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -213,11 +215,26 @@ def deploy_gatekeeper(
         t_block=block_val,
     )
 
-    # Immediate post-deploy on-chain verification
-    onchain_owner = str(contract.functions.owner().call())
-    onchain_warn = int(contract.functions.warning_threshold().call())
-    onchain_block = int(contract.functions.blocking_threshold().call())
-    onchain_is_op = bool(contract.functions.authorized_operators(client.operator_address).call())
+    # Immediate post-deploy on-chain verification (with brief retry for load-balanced RPC lag)
+    onchain_owner = ""
+    onchain_warn = -1
+    onchain_block = -1
+    onchain_is_op = False
+    last_read_err: Optional[Exception] = None
+    for attempt in range(6):
+        try:
+            onchain_owner = str(contract.functions.owner().call())
+            onchain_warn = int(contract.functions.warning_threshold().call())
+            onchain_block = int(contract.functions.blocking_threshold().call())
+            onchain_is_op = bool(contract.functions.authorized_operators(client.operator_address).call())
+            last_read_err = None
+            break
+        except (BadFunctionCallOutput, ValueError) as exc:
+            last_read_err = exc
+            if attempt < 5:
+                time.sleep(2.0)
+    if last_read_err is not None:
+        raise last_read_err
 
     if onchain_owner.lower() != client.operator_address.lower():
         raise AssertionError(f"Owner mismatch after deploy: {onchain_owner} != {client.operator_address}")

@@ -171,20 +171,45 @@ def _split_into_windows(
     return chunks
 
 
-def _verify_block_revert_via_eth_call(client: ComplianceWeb3Client, tx_id_b32: bytes) -> str:
+def _verify_block_revert_via_eth_call(
+    client: ComplianceWeb3Client,
+    tx_id_b32: bytes,
+    max_lag_retries: int = 6,
+) -> str:
     assert client.contract is not None
-    try:
-        client.contract.functions.requestDemoTransaction(tx_id_b32).call(
-            {"from": client.operator_address}
-        )
-    except (Web3ContractLogicError, Web3RPCError) as exc:
-        reason = _extract_revert_reason(exc)
-        if "AML: transaction blocked" not in reason:
+    for attempt in range(max_lag_retries):
+        try:
+            client.contract.functions.requestDemoTransaction(tx_id_b32).call(
+                {"from": client.operator_address}
+            )
+        except (Web3ContractLogicError, Web3RPCError) as exc:
+            reason = _extract_revert_reason(exc)
+            if "AML: transaction blocked" in reason:
+                return "AML: transaction blocked"
+            if "AML: not assessed" in reason and attempt < max_lag_retries - 1:
+                # Load-balanced public RPC replica may lag 1 block behind submitAssessment
+                time.sleep(2.0)
+                continue
             raise AssertionError(
                 f"Expected revert 'AML: transaction blocked', got {reason!r}"
             ) from exc
-        return "AML: transaction blocked"
-    raise AssertionError("Expected BLOCK requestDemoTransaction eth_call to revert, but it succeeded")
+        raise AssertionError("Expected BLOCK requestDemoTransaction eth_call to revert, but it succeeded")
+    raise AssertionError("Timed out waiting for RPC replica to observe assessed BLOCK transaction")
+
+
+def _get_assessment_with_lag_retry(
+    client: ComplianceWeb3Client,
+    tx_id_hash: str,
+    max_lag_retries: int = 6,
+) -> Tuple[int, int, str, int, bool]:
+    last_state = (0, 0, "", 0, False)
+    for attempt in range(max_lag_retries):
+        last_state = client.get_assessment(tx_id_hash)
+        if last_state[4]:
+            return last_state
+        if attempt < max_lag_retries - 1:
+            time.sleep(2.0)
+    return last_state
 
 
 def _percentile(sorted_vals: Sequence[float], pct: float) -> float:
@@ -416,8 +441,8 @@ def run_sepolia_benchmark(
                             f"Expected 1 AssessmentRecorded event for tx_id={pred.tx_id}, got {len(sub_events)}"
                         )
 
-                    onchain_score, onchain_dec, onchain_fhash, _, exists = client.get_assessment(
-                        pred.tx_id_hash
+                    onchain_score, onchain_dec, onchain_fhash, _, exists = _get_assessment_with_lag_retry(
+                        client, pred.tx_id_hash
                     )
                     if not exists or onchain_score != pred.risk_score or onchain_fhash != pred.feature_hash:
                         raise AssertionError(
@@ -498,7 +523,18 @@ def run_sepolia_benchmark(
                 t0 = time.perf_counter()
                 try:
                     if onchain_dec in (DECISION_ALLOW, DECISION_WARN):
-                        demo_rcpt = client.request_demo_transaction(pred.tx_id_hash)
+                        # Guard against lagging load-balanced RPC replicas seeing 'AML: not assessed'
+                        demo_rcpt = None
+                        for lag_attempt in range(6):
+                            try:
+                                demo_rcpt = client.request_demo_transaction(pred.tx_id_hash)
+                                break
+                            except Web3ContractLogicError as exc:
+                                if "AML: not assessed" in str(exc) and lag_attempt < 5:
+                                    time.sleep(2.0)
+                                    continue
+                                raise
+                        assert demo_rcpt is not None
                         demo_latency = time.perf_counter() - t0
                         mined_txs += 1
 
