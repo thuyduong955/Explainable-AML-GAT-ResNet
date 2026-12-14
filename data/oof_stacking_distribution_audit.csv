@@ -1,0 +1,4 @@
+feature,oof_train_mean,oof_train_std,ind_val_mean,ind_val_std,ind_test_mean,ind_test_std,ks_stat_train_vs_test,wasserstein_train_vs_test
+gat_prob_illicit,0.2259,0.3249,0.6689,0.3591,0.8496,0.2664,0.7018,0.6237
+gat_logit_margin,-3.9683,5.5804,2.1644,4.8463,5.6547,4.9811,0.6966,9.6229
+gat_entropy,0.1319,0.1656,0.2318,0.1885,0.14,0.1612,0.0488,0.012
