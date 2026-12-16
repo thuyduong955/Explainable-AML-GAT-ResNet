@@ -8,3 +8,4 @@ data/elliptic_txs_*.csv
 .venv/
 .pytest_cache/
 outputs/bf25/
+/docs
