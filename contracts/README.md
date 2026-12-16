@@ -9,7 +9,7 @@ Thư mục này chứa lớp **On-chain AML Compliance Gatekeeper** viết bằn
 | **Smart Contract chính (Production / BF-35)** | [`contracts/AMLComplianceGatekeeper.vy`](./AMLComplianceGatekeeper.vy) | Contract chuẩn Báo cáo Tuần 4 (Mục 1.3), đã đồng bộ ngưỡng `174D` (`BF-28`) và tối ưu gas H5 |
 | **ABI đã khóa phiên bản** | [`abi/AMLComplianceGatekeeper.json`](../abi/AMLComplianceGatekeeper.json) | ABI chuẩn (21 hàm, 6 event) kèm `source_sha256` để Dashboard (`Web3.py`) và `BF-36` dùng trực tiếp (xem [`abi/README.md`](../abi/README.md)) |
 | **Bộ kiểm thử tự động Anvil + Fuzzing** | [`tests/test_compliance_gatekeeper.py`](../tests/test_compliance_gatekeeper.py) | Bao phủ 8 cặp test chức năng (`T3-01..08`), 6 kịch bản bảo mật/toàn vẹn (`T4-01..06`, `200` ca Hypothesis fuzzing/test), kiểm tra khớp `174D` và đo gas `H5` |
-| **Fixture kiểm thử giả mạo T4-06** | [`tests/fixtures/screening_records_t406.json`](../tests/fixtures/screening_records_t406.json) | Dữ liệu kiểm thử độc lập 5 mẫu sạch + 5 mẫu tampered để chạy được ngay cả khi chưa kéo dữ liệu `BF-33` |
+| **Fixture kiểm thử giả mạo T4-06** | [`tests/fixtures/screening_records_t406.json`](../tests/fixtures/screening_records_t406.json) | Dữ liệu kiểm thử độc lập 6 mẫu sạch + 5 mẫu tampered để chạy được ngay cả khi chưa kéo dữ liệu `BF-33` |
 | **Báo cáo kết quả kiểm thử BF-35** | [`tests/bf35_test_report.md`](../tests/bf35_test_report.md) | Bảng tổng hợp kết quả pass 100% và thông số gas thực đo trên Anvil |
 | **Cầu nối AI ↔ Blockchain (Bridge)** | [`scripts/ape_bridge.py`](../scripts/ape_bridge.py) | Script nạp bản ghi `BF-33` / đầu ra AI và gửi giao dịch on-chain (xem [`scripts/README.md`](../scripts/README.md)) |
 | **Contract Sprint 1 (Legacy)** | [`contracts/AMLGatekeeper.vy`](./AMLGatekeeper.vy) | Bản prototype Sprint 1 (`BF-9`/`BF-10`), giữ nguyên để đảm bảo tương thích ngược (`tests/test_gatekeeper.py`) |
@@ -149,6 +149,16 @@ pytest tests/test_compliance_gatekeeper.py -v -s --hypothesis-show-statistics
 | H5 Gas Profiling (`submitAssessment` × 10 lần cold) | Mean **`99,828.7 gas`** (`<= 130,000 gas`) |
 
 Chi tiết từng test case xem tại [`tests/bf35_test_report.md`](../tests/bf35_test_report.md).
+
+### Bước 6: Đo Gas T5-01 trên Anvil & Triển khai Sepolia (`BF-36`)
+
+- Chạy đo gas **T5-01** đầy đủ 6 đường chạy × 10 lần gọi (`deploy` + `60` calls) trên Anvil cục bộ:
+  ```powershell
+  python scripts/benchmark_t501_anvil.py --out results/anvil_t501_gas_profile.csv
+  pytest tests/test_bf36_benchmark_scripts.py -v -s
+  ```
+  - Kết quả thực đo chuẩn trên Anvil `1.9.0` ([`results/anvil_t501_gas_profile.csv`](../results/anvil_t501_gas_profile.csv)): `deploy = 858,498 gas`, `submitAssessment mean = 103,765.10 gas` (`<= 130,000` H5 **PASS**), `ALLOW = 25,824`, `WARN = 26,128`, `BLOCK revert = 24,190`, `setThresholds = 35,994`, `setOperator mean = 47,863.80`.
+- Để deploy thật lên **Ethereum Sepolia** và chạy benchmark **T5-01/T5-02**, tạo `.env` từ [`.env.example`](../.env.example) rồi chạy [`scripts/deploy_sepolia.py`](../scripts/deploy_sepolia.py) và [`scripts/benchmark_sepolia.py`](../scripts/benchmark_sepolia.py) theo hướng dẫn chi tiết tại [`scripts/README.md`](../scripts/README.md).
 
 ---
 

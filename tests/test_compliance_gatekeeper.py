@@ -46,8 +46,8 @@ LOCKED_ABI_PATH = REPO_ROOT / "abi" / "AMLComplianceGatekeeper.json"
 CONTRACT_SOURCE_PATH = REPO_ROOT / "contracts" / "AMLComplianceGatekeeper.vy"
 T406_FIXTURE_PATH = REPO_ROOT / "tests" / "fixtures" / "screening_records_t406.json"
 OPTIONAL_BF33_RECORDS_PATHS = (
-    REPO_ROOT / "data" / "bf33_screening_records.json",
     REPO_ROOT / "data" / "screening_records.json",
+    REPO_ROOT / "data" / "bf33_screening_records.json",
 )
 
 ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
