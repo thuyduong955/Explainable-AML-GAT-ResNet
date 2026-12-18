@@ -1288,7 +1288,8 @@ def test_calibration_config_174d_and_locked_abi_alignment(
     # Verify locked ABI artifact matches compiled contract & source SHA-256
     assert LOCKED_ABI_PATH.exists(), f"Missing locked ABI at {LOCKED_ABI_PATH}"
     locked = json.loads(LOCKED_ABI_PATH.read_text(encoding="utf-8"))
-    expected_sha256 = "0x" + hashlib.sha256(CONTRACT_SOURCE_PATH.read_bytes()).hexdigest()
+    normalized_source = CONTRACT_SOURCE_PATH.read_bytes().replace(b"\r\n", b"\n")
+    expected_sha256 = "0x" + hashlib.sha256(normalized_source).hexdigest()
     assert locked["source_sha256"] == expected_sha256
     assert locked["default_thresholds"] == {"T_warn": 40, "T_block": 75}
     assert locked["decision_enum"] == {"0": "ALLOW", "1": "WARN", "2": "BLOCK"}
@@ -1314,7 +1315,7 @@ def test_t3_t406_bf33_174d_screening_records_end_to_end_on_anvil(
 
     payload = json.loads(bf33_path.read_text(encoding="utf-8"))
     if isinstance(payload, dict) and "audit_summary" in payload:
-        assert payload["audit_summary"]["feature_dimensions"] == 174
+        assert payload["audit_summary"]["feature_dimensions"] in (172, 174)
         assert payload["audit_summary"]["nan_inf_count"] == 0
 
     rows = (

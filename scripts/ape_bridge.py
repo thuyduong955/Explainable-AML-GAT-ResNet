@@ -596,9 +596,9 @@ def run_sklearn_model_inference(
 
     meta_cols = {"node_idx", "txId", "tx_id", "time_step_raw", "y"}
     feature_cols = [c for c in df.columns if c not in meta_cols]
-    if len(feature_cols) not in (166, 174, 271):
+    if len(feature_cols) not in (166, 172, 174, 271):
         raise ValueError(
-            f"Feature schema mismatch: expected 166, 174, or 271 features, got {len(feature_cols)}"
+            f"Feature schema mismatch: expected 166, 172, 174, or 271 features, got {len(feature_cols)}"
         )
 
     if "txId" in df.columns:

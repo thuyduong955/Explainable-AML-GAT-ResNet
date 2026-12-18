@@ -47,10 +47,11 @@ DEFAULT_DEPLOYMENT_OUT = REPO_ROOT / "deployments" / "sepolia.json"
 
 
 def compute_source_sha256(source_path: Path = DEFAULT_CONTRACT_SOURCE_PATH) -> str:
-    """Compute 0x-prefixed SHA-256 digest of AMLComplianceGatekeeper.vy."""
+    """Compute 0x-prefixed LF-normalized SHA-256 digest of AMLComplianceGatekeeper.vy."""
     if not source_path.is_file():
         raise FileNotFoundError(f"Contract source file not found: {source_path}")
-    digest = hashlib.sha256(source_path.read_bytes()).hexdigest()
+    normalized = source_path.read_bytes().replace(b"\r\n", b"\n")
+    digest = hashlib.sha256(normalized).hexdigest()
     return "0x" + digest
 
 
