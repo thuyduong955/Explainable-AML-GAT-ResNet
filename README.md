@@ -29,11 +29,53 @@ Dự án xây dựng hệ thống phát hiện giao dịch rửa tiền (AML - A
 ## Google Drive:
 https://drive.google.com/drive/u/0/folders/1aV42mozY_-CTx8g2Xo32qp7b3QjiAUSn 
 
-## 🛠 Hướng dẫn Cài đặt ban đầu (Dành cho thành viên)
-Để bắt đầu làm việc, mỗi thành viên cần clone repository này về máy cục bộ:
-```bash
+## 🛠 Hướng dẫn Cài đặt & Chạy Tái hiện nhanh
+
+### 1. Clone repository & tạo môi trường ảo Python (`.venv`)
+```powershell
 git clone https://github.com/thuyduong955/Explainable-AML-GAT-ResNet
 cd Explainable-AML-GAT-ResNet
+
+# Windows (PowerShell)
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+```
+*(Linux / macOS: `python3 -m venv .venv && source .venv/bin/activate`).*
+
+### 2. Cài đặt thư viện theo phân hệ cần chạy
+- **Phân hệ Smart Contract, Kiểm thử Anvil & Benchmark Sepolia (`BF-35` / `BF-36`):**
+  ```powershell
+  pip install eth-ape ape-vyper vyper web3 pytest hypothesis python-dotenv
+  ```
+  Cài thêm **Foundry `anvil`** (`>= 1.9.0`) vào `PATH` (xem hướng dẫn chi tiết cho Windows/Linux tại [`contracts/README.md`](contracts/README.md)).
+- **Phân hệ XAI (`BF-25` / `BF-31` / `BF-32`):**
+  ```powershell
+  pip install -r requirements-bf25.txt
+  ```
+
+### 3. Các lệnh kiểm chứng nhanh (Local Anvil — không cần `.env`)
+```powershell
+# Biên dịch Smart Contract Vyper (0.4.3)
+ape compile --force
+
+# Chạy bộ kiểm thử BF-35 (T3, T4, 600 ca fuzzing, T4-06 & H5 gas) + Sprint 1 regression
+pytest tests/test_compliance_gatekeeper.py -v --hypothesis-show-statistics
+ape test tests/test_gatekeeper.py
+
+# Chạy cầu nối AI <-> Smart Contract trên dữ liệu screening_records.json
+python scripts/ape_bridge.py --screening-records data/screening_records.json
+
+# Chạy đo gas T5-01 trên Anvil & kiểm thử script BF-36
+python scripts/benchmark_t501_anvil.py --out results/anvil_t501_gas_profile.csv
+pytest tests/test_bf36_benchmark_scripts.py -v
+```
+
+### 4. Triển khai & Benchmark trên Ethereum Sepolia (Tùy chọn)
+Sao chép [`.env.example`](.env.example) thành `.env` và điền `SEPOLIA_RPC_URL`, `OPERATOR_PRIVATE_KEY` (**tuyệt đối không commit `.env` hay private key**), sau đó chạy:
+```powershell
+python scripts/deploy_sepolia.py --out deployments/sepolia.json
+python scripts/benchmark_sepolia.py --input data/screening_records.json --deployment deployments/sepolia.json --out results/sepolia_benchmark_results.csv --summary-out results/sepolia_benchmark_summary.json
 ```
 
 ## 🚀 QUY TRÌNH LÀM VIỆC VỚI GIT (TEAM BẮT BUỘC ĐỌC)
